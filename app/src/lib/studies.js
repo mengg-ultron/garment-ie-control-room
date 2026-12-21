@@ -55,6 +55,26 @@ export async function createStudy(input) {
   return { data, error: wrap(error), configured: true }
 }
 
+export async function createStudiesBatch(inputs) {
+  if (!supabase) return { data: [], error: makeError(AUTH_ERROR.NO_CONFIG, 'Supabase belum dikonfigurasi'), configured: false }
+
+  const { session, error: sessionError } = await requireSession()
+  if (sessionError) return { data: [], error: sessionError, configured: true }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('organization_id')
+    .eq('id', session.user.id)
+    .maybeSingle()
+
+  if (profileError) return { data: [], error: wrap(profileError), configured: true }
+  if (!profile?.organization_id) return { data: [], error: makeError(AUTH_ERROR.NO_ORG, 'Profil pengguna belum terhubung ke organisasi.'), configured: true }
+
+  const payload = inputs.map(input => ({ ...input, organization_id: profile.organization_id, created_by: session.user.id }))
+  const { data, error } = await supabase.from('studies').insert(payload).select()
+  return { data: data ?? [], error: wrap(error), configured: true }
+}
+
 export async function recordProductionOutput(studyId, quantity = 1) {
   if (!supabase) return { data: null, error: makeError(AUTH_ERROR.NO_CONFIG, 'Supabase belum dikonfigurasi'), configured: false }
   const { session, error: sessionError } = await requireSession()

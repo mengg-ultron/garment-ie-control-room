@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy, getTimeStudyAnalysis } from './lib/studies'
+import { listStudies, createStudy, createStudiesBatch, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy, getTimeStudyAnalysis } from './lib/studies'
 import { signIn } from './lib/auth'
 import { useAuth } from './lib/AuthContext'
 import { downloadCsv } from './lib/export'
+import { extractSheetId, normalizeStudyType, parseCsv } from './lib/csv'
 
 const navItems = [
   ['/', '▦', 'Beranda'],
@@ -82,7 +83,7 @@ function PageRouter({ path, navigate }) {
   if (path === '/') return <DashboardV2 navigate={navigate} />
   if (path === '/studies') return <StudyList navigate={navigate} />
   if (path === '/studies/new') return <NewStudy navigate={navigate} />
-  if (path === '/sheets/import') return <SheetImport />
+  if (path === '/sheets/import') return <SheetImportPersisted />
   if (path === '/time-study') return <TimeStudyPersisted />
   if (path === '/production-study') return <ProductionStudyPersisted />
   if (path === '/analysis') return <AnalysisPersisted />
@@ -180,6 +181,72 @@ function NewStudy({ navigate }) {
   }
   const typeOptions = [['time_study', '◷', 'Time Study', 'Pengukuran cycle time dan kalkulasi SMV.'], ['production_study', '◉', 'Production Study', 'Pemantauan output, target, dan downtime line.'], ['method_study', '⌁', 'Method Study', 'Analisis gerakan dan tata letak workstation.']]
   return <><PageHeader eyebrow="WORKSPACE / STUDI BARU" title="Buat Studi Baru" description="Isi informasi inti, lalu lanjutkan ke ruang kerja pengukuran." /><div className="stepper"><span className="current">1 Pilih tipe studi</span><span>2 Informasi studi</span><span>3 Pengukuran</span><span>4 Analisis</span></div><form className="panel form-panel" onSubmit={event => { event.preventDefault(); saveStudy(true) }}><h2>Mulai dari informasi sederhana</h2><p className="panel-description">Data ini menjadi identitas studi dan dapat dilengkapi lagi setelah pengukuran.</p><div className="study-type-grid">{typeOptions.map(([value, icon, title, description]) => <button type="button" key={value} className={`study-type ${studyType === value ? 'selected' : ''}`} onClick={() => setStudyType(value)}><span className="type-icon">{icon}</span><strong>{title}</strong><small>{description}</small></button>)}</div><div className="form-grid"><label>Kode Style<input className="input" value={form.styleCode} onChange={event => update('styleCode', event.target.value)} required /></label><label>Nama Style<input className="input" value={form.styleName} onChange={event => update('styleName', event.target.value)} required /></label><label>Line Produksi<input className="input" value={form.lineName} onChange={event => update('lineName', event.target.value)} /></label><label>Departemen<input className="input" value={form.department} onChange={event => update('department', event.target.value)} /></label><label>Shift<input className="input" value={form.shiftName} onChange={event => update('shiftName', event.target.value)} /></label><label>Target Output (pcs/jam)<input className="input" type="number" min="1" value={form.targetOutput} onChange={event => update('targetOutput', event.target.value)} /></label><label>Tanggal Pelaksanaan<input className="input" type="date" value={form.studyDate} onChange={event => update('studyDate', event.target.value)} required /></label></div>{notice && <div className="form-notice success-notice">{notice}</div>}{error && <div className="form-notice error-notice">{error}</div>}<div className="form-actions"><button type="button" className="button secondary" onClick={() => navigate('/studies')}>Kembali</button><button type="button" className="button secondary" disabled={saving} onClick={() => saveStudy(false)}>Simpan Draf</button><button type="submit" className="button primary" disabled={saving}>{saving ? 'Menyimpan...' : 'Mulai Pengukuran →'}</button></div></form></>
+}
+
+function SheetImportPersisted() {
+  const [sheetUrl, setSheetUrl] = useState('')
+  const [sheetName, setSheetName] = useState('Study_Info')
+  const [preview, setPreview] = useState({ headers: [], rows: [] })
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const loadPreview = async () => {
+    setBusy(true)
+    setMessage('')
+    setError('')
+    try {
+      const sheetId = extractSheetId(sheetUrl)
+      if (!sheetId) throw new Error('Masukkan URL Google Sheet terlebih dahulu.')
+      const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName || 'Study_Info')}`
+      const response = await fetch(csvUrl)
+      if (!response.ok) throw new Error('Google Sheet tidak dapat dibaca. Pastikan aksesnya Anyone with the link → Viewer.')
+      const parsed = parseCsv(await response.text())
+      if (!parsed.headers.length || !parsed.rows.length) throw new Error('Worksheet belum memiliki baris data.')
+      setPreview(parsed)
+      setMessage(`${parsed.rows.length} baris berhasil dibaca dari worksheet ${sheetName || 'Study_Info'}.`)
+    } catch (loadError) {
+      setPreview({ headers: [], rows: [] })
+      setError(loadError.message || 'Google Sheet gagal dibaca.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const valueFrom = (row, aliases) => {
+    const entry = Object.entries(row).find(([key]) => aliases.includes(key.toLowerCase().replace(/[^a-z0-9]+/g, '_')))
+    return entry?.[1]?.trim() || ''
+  }
+
+  const importStudies = async () => {
+    setBusy(true)
+    setMessage('')
+    setError('')
+    const payload = preview.rows.map(row => ({
+      study_code: valueFrom(row, ['study_code', 'study_id', 'id']),
+      study_type: normalizeStudyType(valueFrom(row, ['study_type', 'type', 'tipe_studi'])),
+      status: 'draft',
+      style_code: valueFrom(row, ['style_code', 'style', 'kode_style']),
+      style_name: valueFrom(row, ['style_name', 'nama_style']),
+      line_name: valueFrom(row, ['line_name', 'line', 'line_produksi']),
+      department: valueFrom(row, ['department', 'departemen']) || 'Sewing',
+      shift_name: valueFrom(row, ['shift_name', 'shift']),
+      target_output: Number(valueFrom(row, ['target_output', 'target', 'target_output_pcs_jam'])) || null,
+      study_date: valueFrom(row, ['study_date', 'date', 'tanggal']) || new Date().toISOString().slice(0, 10),
+    })).filter(row => row.study_code && row.style_code)
+
+    if (!payload.length) {
+      setBusy(false)
+      setError('Tidak ada baris valid. Minimal kolom yang wajib diisi: study_code dan style_code.')
+      return
+    }
+    const result = await createStudiesBatch(payload)
+    setBusy(false)
+    if (result.error) setError(result.error.message)
+    else setMessage(`${result.data.length} studi berhasil diimpor ke Supabase.`)
+  }
+
+  return <><PageHeader eyebrow="INTEGRASI DATA" title="Impor Google Sheet" description="Baca worksheet Study_Info dan masukkan data studi ke Supabase." /><div className="import-grid"><section className="panel"><div className="sheet-connect-form"><div className="sheet-help"><strong>Persiapan Google Sheet</strong><span>Set Share menjadi Anyone with the link → Viewer. Jangan gunakan sheet berisi data rahasia pada mode ini.</span></div><label>URL Google Sheet<input className="input" value={sheetUrl} onChange={event => setSheetUrl(event.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." /></label><label>Nama Worksheet<input className="input" value={sheetName} onChange={event => setSheetName(event.target.value)} placeholder="Study_Info" /></label><button className="button primary" disabled={busy} onClick={loadPreview}>{busy ? 'Membaca...' : 'Tampilkan Preview'}</button>{message && <div className="form-notice success-notice">{message}</div>}{error && <div className="form-notice error-notice">{error}</div>}</div></section><section className="panel"><h2>Format Study_Info</h2><p className="panel-description">Kolom wajib: <b>study_code</b> dan <b>style_code</b>. Kolom lain akan dipetakan otomatis.</p><div className="template-list">{['study_code', 'study_type', 'style_code', 'style_name', 'line_name', 'department', 'shift_name', 'target_output', 'study_date'].map(name => <div className="template-row" key={name}><span>▤</span><strong>{name}</strong><span className="muted">Kolom</span></div>)}</div></section></div>{preview.headers.length > 0 && <section className="panel sheet-preview"><div className="panel-header"><div><div className="eyebrow">PREVIEW DATA</div><h2>{preview.rows.length} baris siap diimpor</h2><p>Periksa struktur data sebelum disimpan.</p></div><button className="button primary" disabled={busy} onClick={importStudies}>{busy ? 'Mengimpor...' : 'Import ke Supabase'}</button></div><div className="table-wrap"><table><thead><tr>{preview.headers.map(header => <th key={header}>{header}</th>)}</tr></thead><tbody>{preview.rows.slice(0, 8).map((row, index) => <tr key={index}>{preview.headers.map(header => <td key={header}>{row[header]}</td>)}</tr>)}</tbody></table></div>{preview.rows.length > 8 && <p className="muted preview-note">Menampilkan 8 baris pertama dari {preview.rows.length} baris.</p>}</section>}</>
 }
 
 function SheetImport() {
