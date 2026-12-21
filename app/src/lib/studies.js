@@ -75,11 +75,50 @@ export async function getStudy(studyId) {
 
   const { data, error } = await supabase
     .from('studies')
-    .select('id, study_code, study_type, style_code, style_name, line_name, department, shift_name, target_output, study_date')
+    .select('id, study_code, study_type, style_code, style_name, line_name, department, shift_name, target_output, allowance, study_date')
     .eq('id', studyId)
     .single()
 
   return { data, error: wrap(error), configured: true }
+}
+
+export async function getTimeStudyAnalysis(studyId) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const studyResult = await getStudy(studyId)
+  if (studyResult.error) return { data: null, error: studyResult.error, configured: true }
+
+  const { data: processes, error: processError } = await supabase
+    .from('study_processes')
+    .select('id, sequence_no, process_name, smv')
+    .eq('study_id', studyId)
+    .order('sequence_no', { ascending: true })
+
+  if (processError) return { data: null, error: wrap(processError), configured: true }
+  const processIds = (processes ?? []).map(process => process.id)
+  let observations = []
+
+  if (processIds.length) {
+    const { data, error } = await supabase
+      .from('time_observations')
+      .select('id, study_process_id, observation_no, cycle_time_seconds, rating_percent, basic_time_seconds, recorded_at')
+      .in('study_process_id', processIds)
+      .order('observation_no', { ascending: true })
+    if (error) return { data: null, error: wrap(error), configured: true }
+    observations = data ?? []
+  }
+
+  return {
+    data: {
+      study: studyResult.data,
+      processes: (processes ?? []).map(process => ({
+        ...process,
+        observations: observations.filter(observation => observation.study_process_id === process.id),
+      })),
+    },
+    error: null,
+    configured: true,
+  }
 }
 
 export async function listProductionOutputEvents(studyId) {

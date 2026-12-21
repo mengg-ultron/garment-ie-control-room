@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy } from './lib/studies'
+import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy, getTimeStudyAnalysis } from './lib/studies'
 import { signIn } from './lib/auth'
 import { useAuth } from './lib/AuthContext'
 
@@ -84,7 +84,7 @@ function PageRouter({ path, navigate }) {
   if (path === '/sheets/import') return <SheetImport />
   if (path === '/time-study') return <TimeStudyPersisted />
   if (path === '/production-study') return <ProductionStudyPersisted />
-  if (path === '/analysis') return <Analysis />
+  if (path === '/analysis') return <AnalysisPersisted />
   if (path === '/approval') return <Approval />
   if (path === '/reports') return <Reports />
   return <EmptyPage title="Halaman belum tersedia" />
@@ -193,6 +193,43 @@ function TimeStudy() {
 }
 
 function ProductionStudy() { return <><PageHeader eyebrow="STD-2026-040 / PRODUCTION STUDY" title="Ruang Kerja Production Study" description="Pantau output line, target per jam, dan downtime secara langsung." /><div className="context-strip">{[['Style', 'Kemeja Oxford L/S'], ['Line', 'Line A1'], ['Operator', 'Tim Line A1'], ['Target', '270 pcs'], ['Shift', '07:00 – 15:00']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div><section className="panel production-timer"><span className="kpi-label">TIMER SESI PRODUKSI</span><div className="timer">02:14:35</div><div className="production-actions"><button className="button primary large">▣ Tambah Output <b>+10 pcs</b></button><button className="button warning large">Ⅱ Mulai Downtime</button><button className="button secondary large">▶ Akhiri Downtime</button></div><label>Alasan Downtime<select className="input"><option>Putus Benang / Ganti Bobbin</option><option>Jarum Patah</option><option>Tunggu Bahan dari Cutting</option><option>Perbaikan Mesin (Mekanik)</option></select></label></section><div className="dashboard-grid"><section className="panel"><div className="panel-header"><div><h2>Target vs Aktual</h2><p className="mono">256 / 270 pcs (94,8%)</p></div></div><div className="progress-track"><i style={{width: '94.8%'}} /></div><div className="timeline"><div><b>Output +10 pcs dicatat</b><span>09:14:20</span></div><div className="warning-line"><b>Downtime selesai: Putus Benang (4 mnt)</b><span>09:08:12</span></div><div><b>Output +10 pcs dicatat</b><span>09:01:45</span></div></div></section><section className="panel"><h2>Output per Jam</h2><div className="big-stat">114 <small>pcs/jam</small></div><p className="success-text">+4,2% dari target line</p></section></div></> }
+function AnalysisPersisted() {
+  const location = useLocation()
+  const studyId = useMemo(() => new URLSearchParams(location.search).get('study'), [location.search])
+  const [result, setResult] = useState({ loading: Boolean(studyId), data: null, error: '' })
+
+  useEffect(() => {
+    if (!studyId) return undefined
+    let active = true
+    getTimeStudyAnalysis(studyId).then(response => {
+      if (!active) return
+      setResult({ loading: false, data: response.data, error: response.error?.message || '' })
+    })
+    return () => { active = false }
+  }, [studyId])
+
+  if (!studyId) return <Analysis />
+  if (result.loading) return <div className="empty-page"><div className="empty-icon">◷</div><h1>Menghitung analisis...</h1><p>Data observasi sedang dimuat dari Supabase.</p></div>
+  if (result.error) return <><PageHeader eyebrow="ANALISIS STUDI" title="Analisis belum tersedia" description="Data studi belum dapat dibaca dari Supabase." /><div className="form-notice error-notice">{result.error}</div></>
+
+  const study = result.data?.study
+  const processes = result.data?.processes || []
+  const observations = processes.flatMap(process => process.observations)
+  const averageCycle = observations.length ? observations.reduce((sum, observation) => sum + Number(observation.cycle_time_seconds || 0), 0) / observations.length : 0
+  const averageBasic = observations.length ? observations.reduce((sum, observation) => sum + Number(observation.basic_time_seconds || 0), 0) / observations.length : 0
+  const allowance = Number(study?.allowance || 1.15)
+  const allowancePercent = Math.round((allowance - 1) * 100)
+  const standardTime = averageBasic * allowance
+  const smv = standardTime / 60
+  const capacity = standardTime ? 3600 / standardTime : 0
+  const target = Number(study?.target_output || 0)
+  const efficiency = capacity ? target / capacity * 100 : 0
+  const bottlenecks = processes.map(process => ({ name: process.process_name, average: process.observations.length ? process.observations.reduce((sum, observation) => sum + Number(observation.cycle_time_seconds || 0), 0) / process.observations.length : 0 })).filter(item => item.average > 0).sort((a, b) => b.average - a.average)
+  const formatNumber = value => value.toFixed(2).replace('.', ',')
+
+  return <><PageHeader eyebrow={`ANALISIS / ${study?.study_code || 'STUDI'}`} title="Hasil & Analisis" description={`${study?.style_name || study?.style_code || 'Studi'} · ${study?.line_name || 'Line belum diisi'}`} action="Export Report" /><div className="kpi-grid">{[['Cycle Time', `${formatNumber(averageCycle)} dtk`, `${observations.length} observasi`], ['Basic Time', `${formatNumber(averageBasic)} dtk`, `rating dari observasi`], ['SMV', `${formatNumber(smv)} mnt`, `allowance ${allowancePercent}%`], ['Capacity', `${Math.round(capacity)} pcs/jam`, `target ${target || '-'} pcs/jam`], ['Standard Time', `${formatNumber(standardTime)} dtk`, `basic time × allowance`], ['Efficiency', `${formatNumber(efficiency)}%`, `target vs kapasitas`]].map(([label, value, note]) => <div className="kpi-card" key={label}><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div><div className="kpi-note teal">{note}</div></div>)}</div>{!observations.length ? <section className="panel empty-analysis"><h2>Belum ada observasi</h2><p>Masuk ke ruang Time Study dan catat minimal satu siklus untuk menghasilkan analisis.</p></section> : <div className="dashboard-grid"><section className="panel span-2"><div className="panel-header"><div><h2>Ringkasan Kapasitas</h2><p>Perbandingan target line dengan kapasitas berdasarkan hasil pengukuran.</p></div></div><div className="analysis-summary-bar"><div><span>Target line</span><strong>{target || '-'} pcs/jam</strong></div><div><span>Kapasitas hasil study</span><strong>{Math.round(capacity)} pcs/jam</strong></div><div><span>Efisiensi</span><strong>{formatNumber(efficiency)}%</strong></div></div><div className="progress-track big-progress"><i style={{ width: `${Math.min(efficiency, 100)}%` }} /></div><div className="legend"><span className="blue-dot" /> Target <span className="teal-dot" /> Kapasitas hasil study</div></section><section className="panel"><div className="panel-header"><div><h2>Process Bottleneck</h2><p>Proses dengan cycle time tertinggi.</p></div></div>{bottlenecks.length ? bottlenecks.slice(0, 5).map(item => <div className="bottleneck" key={item.name}><b>{item.name}</b><span>{formatNumber(item.average)} dtk</span></div>) : <p>Belum ada data proses.</p>}</section></div>}<section className="panel"><div className="panel-header"><div><h2>Detail Observasi</h2><p>Data yang digunakan dalam perhitungan analisis.</p></div><span className="status success">{observations.length} observasi</span></div><div className="table-wrap"><table><thead><tr><th>Proses</th><th>Observasi</th><th>Cycle Time</th><th>Rating</th><th>Basic Time</th><th>Recorded At</th></tr></thead><tbody>{processes.flatMap(process => process.observations.map(observation => <tr key={observation.id}><td>{process.process_name}</td><td className="mono">#{observation.observation_no}</td><td className="mono">{formatNumber(Number(observation.cycle_time_seconds))} dtk</td><td>{Number(observation.rating_percent)}%</td><td className="mono">{formatNumber(Number(observation.basic_time_seconds))} dtk</td><td className="mono">{new Date(observation.recorded_at).toLocaleString('id-ID')}</td></tr>))}</tbody></table></div></section></>
+}
+
 function Analysis() { return <><PageHeader eyebrow="ANALISIS STUDI" title="Hasil & Analisis" description="Ringkasan hasil pengukuran dan indikator performa studi." action="Export Report" /><div className="kpi-grid">{[['Cycle Time', '28,15 dtk', 'per pcs'], ['SMV', '0,83 mnt', 'allowance 15%'], ['Capacity', '128 pcs/jam', '100% capacity'], ['Efficiency', '88,4%', 'target 85%']].map(([label, value, note]) => <div className="kpi-card" key={label}><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div><div className="kpi-note teal">{note}</div></div>)}</div><div className="dashboard-grid"><section className="panel span-2"><h2>Target vs Aktual</h2><div className="analysis-chart"><div className="chart-line blue-line" /><div className="chart-line teal-line" /></div><div className="legend"><span className="blue-dot" /> Target <span className="teal-dot" /> Aktual</div></section><section className="panel"><h2>Process Bottleneck</h2><div className="bottleneck"><b>Pasang Kerah Polo</b><span>32,4 dtk</span></div><div className="bottleneck"><b>Top Stitch Kerah</b><span>30,1 dtk</span></div><div className="bottleneck"><b>Join Shoulder</b><span>28,8 dtk</span></div></section></div></> }
 function Approval() { return <><PageHeader eyebrow="REVIEW WORKFLOW" title="Persetujuan Supervisor" description="Review dan validasi hasil studi sebelum dirilis." /><section className="panel approval-card"><div className="approval-head"><div><Status label="Waiting for Approval" /><h2>STD-2026-040 · Production Study</h2><p>Kemeja Oxford L/S · Line A1 · Rina Sari</p></div><div className="approval-meta"><span>Dikirim oleh</span><strong>Budi Santoso</strong><span>20 Des 2026, 16:42</span></div></div><div className="approval-summary"><div><span>Cycle Time</span><strong>31,6 dtk</strong></div><div><span>Output Aktual</span><strong>256 pcs</strong></div><div><span>Efficiency</span><strong>94,8%</strong></div><div><span>Downtime</span><strong>18 mnt</strong></div></div><label>Catatan verifikasi<textarea className="input" rows="4" defaultValue="Data cycle time dan allowance 15% sudah sesuai standar pabrik. Siap disetujui dan dirilis ke tim PPIC." /></label><div className="form-actions"><button className="button danger">Tolak</button><button className="button secondary">Minta Revisi</button><button className="button success">✓ Setujui Laporan</button></div></section></> }
 function Reports() { return <><PageHeader eyebrow="DOKUMEN" title="Laporan & Riwayat" description="Akses laporan yang telah dibuat dan histori perubahan studi." /><div className="toolbar"><input className="input" placeholder="Cari Study ID atau style..." /><select className="input"><option>Semua jenis laporan</option><option>Time Study</option><option>Production Study</option></select><button className="button secondary">Export CSV</button></div><section className="panel"><StudyTable rows={studies.filter(s => s.status === 'Approved' || s.status === 'Waiting for Approval')} /></section></> }
