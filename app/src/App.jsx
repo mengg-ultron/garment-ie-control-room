@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { listStudies, createStudy } from './lib/studies'
+import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation } from './lib/studies'
 import { signIn } from './lib/auth'
 import { useAuth } from './lib/AuthContext'
 
@@ -82,7 +82,7 @@ function PageRouter({ path, navigate }) {
   if (path === '/studies') return <StudyList navigate={navigate} />
   if (path === '/studies/new') return <NewStudy navigate={navigate} />
   if (path === '/sheets/import') return <SheetImport />
-  if (path === '/time-study') return <TimeStudyV2 />
+  if (path === '/time-study') return <TimeStudyPersisted />
   if (path === '/production-study') return <ProductionStudyV2 />
   if (path === '/analysis') return <Analysis />
   if (path === '/approval') return <Approval />
@@ -174,7 +174,7 @@ function NewStudy({ navigate }) {
       return
     }
     setNotice('Studi berhasil disimpan.')
-    if (goToStudy) navigate(targetPath)
+    if (goToStudy) navigate(`${targetPath}?study=${result.data.id}`)
     else navigate('/studies')
   }
   const typeOptions = [['time_study', '◷', 'Time Study', 'Pengukuran cycle time dan kalkulasi SMV.'], ['production_study', '◉', 'Production Study', 'Pemantauan output, target, dan downtime line.'], ['method_study', '⌁', 'Method Study', 'Analisis gerakan dan tata letak workstation.']]
@@ -218,6 +218,91 @@ function Login({ onLogin, notice }) {
   return <div className="login-page"><form className="login-card" onSubmit={submit}><div className="brand-mark large">IE</div><div className="eyebrow">GARMENT IE CONTROL ROOM</div><h1>Masuk ke workspace</h1><p>Kelola studi industrial engineering dengan data yang terukur.</p><label>Email perusahaan<input className="input" value={email} onChange={event => setEmail(event.target.value)} type="email" required /></label><label>Kata sandi<input className="input" value={password} onChange={event => setPassword(event.target.value)} type="password" required /></label>{notice && !error && <div className="form-notice">{notice}</div>}{error && <div className="form-notice error-notice">{error}</div>}<button className="button primary full" disabled={busy}>{busy ? 'Memeriksa...' : 'Masuk'}</button><a href="#forgot" className="text-link center">Lupa kata sandi?</a></form></div>
 }
 function formatTimer(seconds) { const min = Math.floor(seconds / 60).toString().padStart(2, '0'); const sec = (seconds % 60).toFixed(2).padStart(5, '0'); return `${min}:${sec}` }
+
+function formatObservationRow(row) {
+  const cycle = Number(row.cycle_time_seconds || 0)
+  const rating = Number(row.rating_percent || 100)
+  const basic = Number(row.basic_time_seconds ?? cycle * rating / 100)
+  const recordedAt = row.recorded_at ? new Date(row.recorded_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-'
+  return [String(row.observation_no).padStart(2, '0'), `${cycle.toFixed(2).replace('.', ',')} dtk`, `${rating}%`, `${basic.toFixed(2).replace('.', ',')} dtk`, recordedAt]
+}
+
+function TimeStudyPersisted() {
+  const location = useLocation()
+  const studyId = useMemo(() => new URLSearchParams(location.search).get('study'), [location.search])
+  const [running, setRunning] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [rating, setRating] = useState(100)
+  const [studyProcessId, setStudyProcessId] = useState(null)
+  const [laps, setLaps] = useState([])
+  const [loadingData, setLoadingData] = useState(Boolean(studyId))
+  const [saving, setSaving] = useState(false)
+  const [dbError, setDbError] = useState('')
+
+  useEffect(() => {
+    if (!studyId) {
+      setLoadingData(false)
+      return undefined
+    }
+    let active = true
+    const loadStudyData = async () => {
+      setLoadingData(true)
+      const processResult = await ensureStudyProcess(studyId, 'Pasang Kerah Polo')
+      if (!active) return
+      if (processResult.error) {
+        setDbError(processResult.error.message)
+        setLoadingData(false)
+        return
+      }
+      setStudyProcessId(processResult.data.id)
+      const observations = await listTimeObservations(processResult.data.id)
+      if (!active) return
+      if (observations.error) setDbError(observations.error.message)
+      else setLaps(observations.data.map(formatObservationRow))
+      setLoadingData(false)
+    }
+    loadStudyData()
+    return () => { active = false }
+  }, [studyId])
+
+  useEffect(() => {
+    if (!running) return undefined
+    const id = setInterval(() => setElapsed(value => value + 0.1), 100)
+    return () => clearInterval(id)
+  }, [running])
+
+  const record = async () => {
+    const cycleTime = Number(elapsed.toFixed(2))
+    if (cycleTime <= 0 || saving || loadingData) return
+    setDbError('')
+    if (!studyId || !studyProcessId) {
+      setLaps(rows => [...rows, [String(rows.length + 1).padStart(2, '0'), `${cycleTime.toFixed(2).replace('.', ',')} dtk`, `${rating}%`, `${(cycleTime * rating / 100).toFixed(2).replace('.', ',')} dtk`, new Date().toLocaleTimeString('id-ID')]])
+      setElapsed(0)
+      setRunning(true)
+      return
+    }
+    setSaving(true)
+    const result = await recordTimeObservation({ studyProcessId, observationNo: laps.length + 1, cycleTimeSeconds: cycleTime, ratingPercent: rating })
+    setSaving(false)
+    if (result.error) {
+      setDbError(result.error.message)
+      return
+    }
+    setLaps(rows => [...rows, formatObservationRow(result.data)])
+    setElapsed(0)
+    setRunning(true)
+  }
+
+  const average = laps.length ? laps.reduce((total, row) => total + Number(row[1].replace(',', '.').replace(' dtk', '')), 0) / laps.length : 0
+  const basicTime = elapsed * rating / 100
+  return <>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {studyId ? 'Studi tersambung' : 'Mode demo'}</div><div className="workspace-title-row"><div><div className="eyebrow">TIME STUDY · PENGUKURAN LANGSUNG</div><h1>Pasang Kerah Polo</h1><p>Pengukuran cycle time per elemen kerja.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success">✓ Selesai Studi</button></div></div>
+    <div className="context-strip enhanced-context">{[['Style', 'Polo Pique Pria'], ['Line', 'Line Sewing A3'], ['Proses Aktif', 'Pasang Kerah Polo'], ['Operator', 'Rudi Hartono (OP-115)'], ['Allowance', '15%'], ['Status Data', studyId ? 'Tersimpan online' : 'Belum terhubung']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    {dbError && <div className="form-notice error-notice">{dbError}</div>}
+    <div className="time-workspace-grid"><section className="panel live-clock-card"><div className="clock-top"><span className="eyebrow">STOPWATCH PENGUKURAN LANGSUNG</span><span className="recording-indicator"><i /> {saving ? 'Menyimpan' : running ? 'Merekam' : loadingData ? 'Memuat studi' : 'Siap mengukur'}</span></div><div className="timer live-timer">{formatTimer(elapsed)}</div><div className="timer-subtitle">Waktu siklus berjalan</div><div className="clock-stats"><div><span>Cycle Time saat ini</span><strong>{elapsed.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Rata-rata</span><strong>{average.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Observasi</span><strong>{String(laps.length).padStart(2, '0')}</strong></div></div><div className="clock-controls"><button className="button primary record-button" disabled={saving || loadingData} onClick={record}>● Catat Siklus</button><button className="button secondary large" disabled={saving} onClick={() => setRunning(value => !value)}>{running ? 'Ⅱ Jeda' : '▶ Mulai'}</button><button className="button secondary large" onClick={() => { setElapsed(0); setRunning(false) }}>↻ Reset</button></div><div className="keyboard-hint">Tekan <kbd>Space</kbd> untuk mulai/jeda · <kbd>Enter</kbd> untuk mencatat siklus</div></section><section className="panel rating-card"><div className="panel-header"><div><div className="eyebrow">RATING OPERATOR</div><h2>Input Rating</h2><p>Standar normal = 100%.</p></div><span className="help-badge">?</span></div><div className="rating-buttons large-rating">{[95, 100, 105].map(value => <button key={value} className={rating === value ? 'selected' : ''} onClick={() => setRating(value)}>{value}%</button>)}</div><label>Nilai kustom (%)<input className="input" type="number" min="0" value={rating} onChange={event => setRating(Number(event.target.value) || 0)} /></label><div className="basic-time-result"><span>Estimasi Basic Time</span><strong>{basicTime.toFixed(2).replace('.', ',')} dtk</strong><small>Cycle time × rating</small></div><div className="rating-note">Rating digunakan untuk menyesuaikan kecepatan operator terhadap standar normal.</div></section></div>
+    <section className="panel observation-panel"><div className="panel-header"><div><div className="eyebrow">DATA PENGUKURAN</div><h2>Observasi Siklus</h2><p>Catatan waktu yang tersimpan untuk proses aktif.</p></div><span className="status success">{studyId ? 'Tersimpan di Supabase' : 'Mode demo'}</span></div><div className="table-wrap"><table className="observation-table"><thead><tr><th>No</th><th>Cycle Time</th><th>Rating</th><th>Basic Time</th><th>Waktu Catat</th><th>Status</th></tr></thead><tbody>{laps.map(row => <tr key={row[0]}><td className="mono">{row[0]}</td><td className="mono strong-cell">{row[1]}</td><td><span className="rating-pill">{row[2]}</span></td><td className="mono">{row[3]}</td><td className="mono muted-cell">{row[4]}</td><td><span className="status success">Tersimpan</span></td></tr>)}</tbody></table></div><div className="observation-footer"><span><b>{laps.length}</b> observasi tersimpan</span><span>Rata-rata cycle time <b>{average.toFixed(2).replace('.', ',')} dtk</b></span></div></section>
+  </>
+}
 
 function TimeStudyV2() {
   const [running, setRunning] = useState(false)

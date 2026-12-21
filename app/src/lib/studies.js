@@ -66,3 +66,66 @@ export async function recordProductionOutput(studyId, quantity = 1) {
     .single()
   return { data, error: wrap(error), configured: true }
 }
+
+export async function ensureStudyProcess(studyId, processName) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data: existing, error: findError } = await supabase
+    .from('study_processes')
+    .select('id, study_id, sequence_no, process_name')
+    .eq('study_id', studyId)
+    .order('sequence_no', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (findError) return { data: null, error: wrap(findError), configured: true }
+  if (existing) return { data: existing, error: null, configured: true }
+
+  const { data, error } = await supabase
+    .from('study_processes')
+    .insert({ study_id: studyId, sequence_no: 1, process_name: processName })
+    .select('id, study_id, sequence_no, process_name')
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
+
+export async function listTimeObservations(studyProcessId) {
+  if (!supabase) return { data: [], error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: [], error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('time_observations')
+    .select('id, observation_no, cycle_time_seconds, rating_percent, basic_time_seconds, recorded_at, note')
+    .eq('study_process_id', studyProcessId)
+    .order('observation_no', { ascending: true })
+
+  return { data: data ?? [], error: wrap(error), configured: true }
+}
+
+export async function recordTimeObservation({ studyProcessId, observationNo, cycleTimeSeconds, ratingPercent = 100, note }) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { session, error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('time_observations')
+    .insert({
+      study_process_id: studyProcessId,
+      observation_no: observationNo,
+      cycle_time_seconds: cycleTimeSeconds,
+      rating_percent: ratingPercent,
+      recorded_by: session.user.id,
+      note,
+    })
+    .select('id, observation_no, cycle_time_seconds, rating_percent, basic_time_seconds, recorded_at, note')
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
