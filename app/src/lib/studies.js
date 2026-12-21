@@ -217,6 +217,17 @@ export async function ensureStudyProcess(studyId, processName) {
     .select('id, study_id, sequence_no, process_name')
     .single()
 
+  if (error && (error.code === '23505' || error.message?.includes('study_processes_study_id_sequence_no_key'))) {
+    const { data: concurrentProcess, error: retryError } = await supabase
+      .from('study_processes')
+      .select('id, study_id, sequence_no, process_name')
+      .eq('study_id', studyId)
+      .eq('sequence_no', 1)
+      .maybeSingle()
+
+    return { data: concurrentProcess, error: wrap(retryError), configured: true }
+  }
+
   return { data, error: wrap(error), configured: true }
 }
 
