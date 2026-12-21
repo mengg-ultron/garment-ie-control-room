@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation } from './lib/studies'
+import { listStudies, createStudy, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy } from './lib/studies'
 import { signIn } from './lib/auth'
 import { useAuth } from './lib/AuthContext'
 
@@ -83,7 +83,7 @@ function PageRouter({ path, navigate }) {
   if (path === '/studies/new') return <NewStudy navigate={navigate} />
   if (path === '/sheets/import') return <SheetImport />
   if (path === '/time-study') return <TimeStudyPersisted />
-  if (path === '/production-study') return <ProductionStudyV2 />
+  if (path === '/production-study') return <ProductionStudyPersisted />
   if (path === '/analysis') return <Analysis />
   if (path === '/approval') return <Approval />
   if (path === '/reports') return <Reports />
@@ -320,6 +320,100 @@ function TimeStudyV2() {
     <div className="context-strip enhanced-context">{[['Style', 'Polo Pique Pria'], ['Line', 'Line Sewing A3'], ['Operator', 'Rudi Hartono (OP-115)'], ['Mesin', 'SNLS-04'], ['Observer', 'Budi Santoso'], ['Allowance', '15%']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     <div className="time-workspace-grid"><section className="panel live-clock-card"><div className="clock-top"><span className="eyebrow">STOPWATCH PENGUKURAN LANGSUNG</span><span className="recording-indicator"><i /> {running ? 'Merekam' : 'Siap mengukur'}</span></div><div className="timer live-timer">{formatTimer(elapsed)}</div><div className="timer-subtitle">Waktu siklus berjalan</div><div className="clock-stats"><div><span>Cycle Time saat ini</span><strong>{elapsed.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Rata-rata</span><strong>28,15 dtk</strong></div><div><span>Observasi</span><strong>{String(laps.length).padStart(2, '0')}</strong></div></div><div className="clock-controls"><button className="button primary record-button" onClick={record}>● Catat Siklus</button><button className="button secondary large" onClick={() => setRunning(!running)}>{running ? 'Ⅱ Jeda' : '▶ Mulai'}</button><button className="button secondary large" onClick={() => setElapsed(0)}>↻ Reset</button></div><div className="keyboard-hint">Tekan <kbd>Space</kbd> untuk mulai/jeda · <kbd>Enter</kbd> untuk mencatat siklus</div></section><section className="panel rating-card"><div className="panel-header"><div><div className="eyebrow">RATING OPERATOR</div><h2>Input Rating</h2><p>Standar normal = 100%.</p></div><span className="help-badge">?</span></div><div className="rating-buttons large-rating"><button>95%</button><button className="selected">100%</button><button>105%</button></div><label>Nilai kustom (%)<input className="input" type="number" defaultValue="100" /></label><div className="basic-time-result"><span>Estimasi Basic Time</span><strong>28,15 dtk</strong><small>Cycle time × rating</small></div><div className="rating-note">Rating digunakan untuk menyesuaikan kecepatan operator terhadap standar normal.</div></section></div>
     <section className="panel observation-panel"><div className="panel-header"><div><div className="eyebrow">DATA PENGUKURAN</div><h2>Observasi Siklus</h2><p>Catatan waktu yang telah direkam untuk proses aktif.</p></div><button className="button secondary">↓ Export data</button></div><div className="table-wrap"><table className="observation-table"><thead><tr><th>No</th><th>Cycle Time</th><th>Rating</th><th>Basic Time</th><th>Waktu Catat</th><th>Status</th><th /></tr></thead><tbody>{laps.map(row => <tr key={row[0]}><td className="mono">{row[0]}</td><td className="mono strong-cell">{row[1]}</td><td><span className="rating-pill">{row[2]}</span></td><td className="mono">{row[3]}</td><td className="mono muted-cell">{row[4]}</td><td><span className="status success">Tersimpan</span></td><td><button className="row-action">•••</button></td></tr>)}</tbody></table></div><div className="observation-footer"><span><b>{laps.length}</b> observasi tersimpan</span><span>Rata-rata cycle time <b>28,19 dtk</b></span><span>Variasi <b className="success-text">±0,72 dtk</b></span></div></section>
+  </>
+}
+
+function formatSessionDuration(seconds) {
+  const hours = Math.floor(seconds / 3600).toString().padStart(2, '0')
+  const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0')
+  const remaining = Math.floor(seconds % 60).toString().padStart(2, '0')
+  return `${hours}:${minutes}:${remaining}`
+}
+
+function ProductionStudyPersisted() {
+  const location = useLocation()
+  const studyId = useMemo(() => new URLSearchParams(location.search).get('study'), [location.search])
+  const [study, setStudy] = useState(null)
+  const [outputEvents, setOutputEvents] = useState([])
+  const [downtimeEvents, setDowntimeEvents] = useState([])
+  const [reason, setReason] = useState('Putus Benang / Ganti Bobbin')
+  const [demoOutput, setDemoOutput] = useState(256)
+  const [demoDowntime, setDemoDowntime] = useState(false)
+  const [sessionSeconds, setSessionSeconds] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [dbError, setDbError] = useState('')
+
+  const refresh = useCallback(async () => {
+    if (!studyId) return
+    const [studyResult, outputResult, downtimeResult] = await Promise.all([
+      getStudy(studyId),
+      listProductionOutputEvents(studyId),
+      listDowntimes(studyId),
+    ])
+    const firstError = studyResult.error || outputResult.error || downtimeResult.error
+    if (firstError) setDbError(firstError.message)
+    else {
+      setStudy(studyResult.data)
+      setOutputEvents(outputResult.data)
+      setDowntimeEvents(downtimeResult.data)
+      setDbError('')
+    }
+  }, [studyId])
+
+  useEffect(() => {
+    if (!studyId) return undefined
+    refresh()
+    return subscribeToProductionStudy(studyId, refresh)
+  }, [studyId, refresh])
+
+  useEffect(() => {
+    const id = setInterval(() => setSessionSeconds(value => value + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const output = studyId ? outputEvents.reduce((total, event) => total + Number(event.quantity || 0), 0) : demoOutput
+  const target = studyId ? Number(study?.target_output || 0) : 270
+  const activeDowntime = downtimeEvents.find(item => !item.ended_at)
+  const downtimeActive = studyId ? Boolean(activeDowntime) : demoDowntime
+  const downtimeMinutes = studyId ? downtimeEvents.reduce((total, item) => total + Number(item.duration_seconds || 0) / 60, 0) : 18
+  const progress = target ? Math.min(output / target * 100, 100) : 0
+  const outputPerHour = Math.round(output / Math.max(sessionSeconds / 3600, 1))
+
+  const addOutput = async () => {
+    if (!studyId) {
+      setDemoOutput(value => value + 10)
+      return
+    }
+    setSaving(true)
+    const result = await recordProductionOutput(studyId, 10)
+    if (result.error) setDbError(result.error.message)
+    else await refresh()
+    setSaving(false)
+  }
+
+  const toggleDowntime = async () => {
+    if (!studyId) {
+      setDemoDowntime(value => !value)
+      return
+    }
+    setSaving(true)
+    const result = activeDowntime ? await endDowntime(activeDowntime.id) : await startDowntime(studyId, reason)
+    if (result.error) setDbError(result.error.message)
+    else await refresh()
+    setSaving(false)
+  }
+
+  const timeline = [
+    ...outputEvents.map(event => ({ date: event.recorded_at, icon: '+', tone: 'output-event', title: `Output +${event.quantity} pcs dicatat`, detail: `Jumlah output menjadi ${output} pcs` })),
+    ...downtimeEvents.map(event => ({ date: event.ended_at || event.started_at, icon: 'Ⅱ', tone: 'downtime-event', title: event.ended_at ? `Downtime selesai · ${event.reason}` : `Downtime dimulai · ${event.reason}`, detail: event.ended_at ? `Durasi downtime ${Math.round(Number(event.duration_seconds || 0) / 60)} menit` : 'Downtime sedang berjalan' })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5)
+
+  return <>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {study?.study_code || (studyId ? 'Studi tersambung' : 'Mode demo')}</div><div className="workspace-title-row"><div><div className="eyebrow">PRODUCTION STUDY · LIVE MONITORING</div><h1>{study?.line_name || 'Line A1'} · {study?.style_name || 'Kemeja Oxford L/S'}</h1><p>Pemantauan output dan downtime line secara langsung.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success">✓ Selesai Sesi</button></div></div>
+    <div className="context-strip enhanced-context production-context">{[['Style', study?.style_name || 'Kemeja Oxford L/S'], ['Line', study?.line_name || 'Line A1'], ['Section', study?.department || 'Sewing'], ['Target', `${target} pcs`], ['Shift', study?.shift_name || '07:00 – 15:00'], ['Data', studyId ? 'Realtime' : 'Demo']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    {dbError && <div className="form-notice error-notice">{dbError}</div>}
+    <div className="production-workspace-grid"><section className="panel production-live-card"><div className="clock-top"><span className="eyebrow">TIMER SESI PRODUKSI</span><span className="recording-indicator"><i /> Sesi berjalan</span></div><div className="timer live-timer">{formatSessionDuration(sessionSeconds)}</div><div className="production-kpis"><div><span>Output aktual</span><strong>{output} <small>/ {target} pcs</small></strong></div><div><span>Output per jam</span><strong>{outputPerHour} <small>pcs/jam</small></strong></div><div><span>Downtime</span><strong className="orange-number">{Math.round(downtimeMinutes)} <small>menit</small></strong></div></div><div className="production-command-grid"><button className="command-button output-command" disabled={saving} onClick={addOutput}><span>▣</span><strong>+10 pcs</strong><small>Tambah output</small></button><button className={`command-button downtime-command ${downtimeActive ? 'active' : ''}`} disabled={saving} onClick={toggleDowntime}><span>Ⅱ</span><strong>{downtimeActive ? 'Akhiri' : 'Mulai'} downtime</strong><small>{downtimeActive ? 'Downtime sedang berjalan' : 'Catat waktu berhenti'}</small></button><button className="command-button secondary-command"><span>↶</span><strong>Undo terakhir</strong><small>Segera tersedia</small></button></div><label className="downtime-select">Alasan Downtime<select className="input" value={reason} onChange={event => setReason(event.target.value)}><option>Putus Benang / Ganti Bobbin</option><option>Jarum Patah</option><option>Tunggu Bahan dari Cutting</option><option>Perbaikan Mesin (Mekanik)</option><option>Ketidakseimbangan Line (Bottleneck)</option></select></label></section><aside className="panel production-status-card"><div className="panel-header"><div><div className="eyebrow">PERFORMA HARI INI</div><h2>Target vs Aktual</h2></div><span className="status success">{progress.toFixed(1)}%</span></div><div className="target-number"><strong>{output}</strong><span>/ {target} pcs</span></div><div className="progress-track big-progress"><i style={{width: `${progress}%`}} /></div><div className="target-labels"><span>0 pcs</span><b>Target {target} pcs</b><span>100%</span></div><div className="status-divider-wide" /><div className="small-stat-row"><span>Gap ke target</span><b>{Math.max(target - output, 0)} pcs</b></div><div className="small-stat-row"><span>Event output</span><b>{outputEvents.length}</b></div><div className="small-stat-row"><span>Downtime event</span><b>{downtimeEvents.length}</b></div></aside></div>
+    <div className="dashboard-grid production-bottom-grid"><section className="panel span-2"><div className="panel-header"><div><div className="eyebrow">EVENT LOG</div><h2>Linimasa Output & Downtime</h2><p>{studyId ? 'Sinkron realtime dari Supabase.' : 'Mode demo belum menyimpan data.'}</p></div><button className="button secondary">Export log</button></div><div className="event-timeline">{timeline.length ? timeline.map((event, index) => <div className="event-item" key={`${event.date}-${index}`}><span className={`event-icon ${event.tone}`}>{event.icon}</span><div><b>{event.title}</b><small>{event.detail}</small></div><time>{new Date(event.date).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time></div>) : <div className="empty-event">Belum ada event produksi.</div>}</div></section><section className="panel hourly-panel"><div className="panel-header"><div><div className="eyebrow">PER JAM</div><h2>Output</h2></div></div><div className="hourly-stat"><strong>{outputPerHour}</strong><span>pcs/jam</span></div><div className="hourly-bars"><i style={{height:'45%'}} /><i style={{height:'62%'}} /><i className="active" style={{height:'78%'}} /><i style={{height:'55%'}} /><i style={{height:'68%'}} /></div><div className="hour-labels"><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span></div></section></div>
   </>
 }
 

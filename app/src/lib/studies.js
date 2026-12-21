@@ -67,6 +67,94 @@ export async function recordProductionOutput(studyId, quantity = 1) {
   return { data, error: wrap(error), configured: true }
 }
 
+export async function getStudy(studyId) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('studies')
+    .select('id, study_code, study_type, style_code, style_name, line_name, department, shift_name, target_output, study_date')
+    .eq('id', studyId)
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
+
+export async function listProductionOutputEvents(studyId) {
+  if (!supabase) return { data: [], error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: [], error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('production_output_events')
+    .select('id, quantity, recorded_at, note')
+    .eq('study_id', studyId)
+    .order('recorded_at', { ascending: false })
+
+  return { data: data ?? [], error: wrap(error), configured: true }
+}
+
+export async function listDowntimes(studyId) {
+  if (!supabase) return { data: [], error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: [], error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('downtimes')
+    .select('id, reason, started_at, ended_at, duration_seconds, note')
+    .eq('study_id', studyId)
+    .order('started_at', { ascending: false })
+
+  return { data: data ?? [], error: wrap(error), configured: true }
+}
+
+export async function startDowntime(studyId, reason, note) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { session, error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('downtimes')
+    .insert({ study_id: studyId, reason, started_at: new Date().toISOString(), recorded_by: session.user.id, note })
+    .select('id, reason, started_at, ended_at, duration_seconds, note')
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
+
+export async function endDowntime(downtimeId) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('downtimes')
+    .update({ ended_at: new Date().toISOString() })
+    .eq('id', downtimeId)
+    .select('id, reason, started_at, ended_at, duration_seconds, note')
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
+
+export function subscribeToProductionStudy(studyId, onChange) {
+  if (!supabase || !studyId) return () => {}
+
+  const channel = supabase
+    .channel(`production-study-${studyId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'production_output_events', filter: `study_id=eq.${studyId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'downtimes', filter: `study_id=eq.${studyId}` }, onChange)
+    .subscribe()
+
+  return () => { supabase.removeChannel(channel) }
+}
+
 export async function ensureStudyProcess(studyId, processName) {
   if (!supabase) return { data: null, error: null, configured: false }
 
