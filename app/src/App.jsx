@@ -1,0 +1,252 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { listStudies, createStudy } from './lib/studies'
+import { signIn } from './lib/auth'
+import { useAuth } from './lib/AuthContext'
+
+const navItems = [
+  ['/', '▦', 'Beranda'],
+  ['/studies', '▤', 'Studi Saya'],
+  ['/sheets/import', '▥', 'Data'],
+  ['/reports', '≡', 'Laporan'],
+]
+
+const studies = [
+  { id: 'STD-2026-041', type: 'Time Study', style: 'Polo Pique Pria', line: 'Line Sewing A3', owner: 'Budi Santoso', status: 'In Progress', date: '21 Des 2026' },
+  { id: 'STD-2026-040', type: 'Production Study', style: 'Kemeja Oxford L/S', line: 'Line A1', owner: 'Rina Sari', status: 'Waiting for Approval', date: '20 Des 2026' },
+  { id: 'STD-2026-039', type: 'Method Study', style: 'Celana Chino', line: 'Line B2', owner: 'Dimas Putra', status: 'Approved', date: '18 Des 2026' },
+  { id: 'STD-2026-038', type: 'Time Study', style: 'Jaket Harrington', line: 'Line C1', owner: 'Budi Santoso', status: 'Draft', date: '17 Des 2026' },
+]
+
+function App() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const activeItem = useMemo(() => {
+    const exact = navItems.find(([path]) => location.pathname === path)
+    if (exact) return exact[0]
+    if (location.pathname.startsWith('/studies') || ['/time-study', '/production-study', '/analysis', '/approval'].includes(location.pathname)) return '/studies'
+    return navItems.find(([path]) => path !== '/' && location.pathname.startsWith(path))?.[0] || '/'
+  }, [location.pathname])
+
+  const { configured, session, loading, displayName, roleLabel, organizationName, profileError, signOut } = useAuth()
+
+  const isLogin = location.pathname === '/login'
+  if (loading) return <div className="login-page"><div className="login-card"><div className="brand-mark large">IE</div><h1>Memeriksa sesi...</h1><p>Mohon tunggu sebentar.</p></div></div>
+  if (isLogin) {
+    if (session) return <Navigate to={location.state?.from || '/'} replace />
+    return <Login onLogin={() => navigate(location.state?.from || '/', { replace: true })} notice={location.state?.reason} />
+  }
+  if (configured && !session) return <Navigate to="/login" replace state={{ from: location.pathname, reason: 'Silakan masuk untuk melanjutkan.' }} />
+
+  const initials = (displayName || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('')
+  const handleLogout = async () => { await signOut(); navigate('/login', { replace: true }) }
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">IE</div>
+          <div><strong>Garment IE</strong><span>Control Room</span></div>
+        </div>
+        <nav className="sidebar-nav" aria-label="Navigasi utama">
+          {navItems.map(([path, icon, label]) => (
+            <Link key={path} to={path} onClick={() => setSidebarOpen(false)} className={`nav-link ${activeItem === path ? 'active' : ''}`}>
+              <span className="nav-icon">{icon}</span><span>{label}</span>
+            </Link>
+          ))}
+          <Link to="/studies/new" onClick={() => setSidebarOpen(false)} className="create-study-cta"><span>+</span><strong>Buat Studi Baru</strong><small>Mulai dari 3 langkah sederhana</small></Link>
+        </nav>
+        <div className="plant-card"><strong>Pabrik Cikarang</strong><span>Plant A · Shift 1</span><span>07:00 – 15:00</span></div>
+        <div className="user-card"><span className="avatar">{initials}</span><span><strong>{displayName || 'Mode demo'}</strong><small>{[roleLabel, organizationName].filter(Boolean).join(' · ') || 'Belum login'}</small></span></div>
+        {configured && <button className="button secondary full" onClick={handleLogout}>Keluar</button>}
+      </aside>
+      <main className="main-area">
+        <header className="topbar">
+          <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Buka menu">☰</button>
+          <div className="global-search">⌕ <input placeholder="Cari ID studi, style, atau line..." /></div>
+          <div className="topbar-actions"><button className="icon-button">♢<span className="notification-dot" /></button><span className="topbar-date">21 Des 2026</span></div>
+        </header>
+        <div className="page-content">
+          {profileError && <div className="form-notice error-notice">{profileError.message}</div>}
+          <PageRouter path={location.pathname} navigate={navigate} />
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function PageRouter({ path, navigate }) {
+  if (path === '/') return <DashboardV2 navigate={navigate} />
+  if (path === '/studies') return <StudyList navigate={navigate} />
+  if (path === '/studies/new') return <NewStudy navigate={navigate} />
+  if (path === '/sheets/import') return <SheetImport />
+  if (path === '/time-study') return <TimeStudyV2 />
+  if (path === '/production-study') return <ProductionStudyV2 />
+  if (path === '/analysis') return <Analysis />
+  if (path === '/approval') return <Approval />
+  if (path === '/reports') return <Reports />
+  return <EmptyPage title="Halaman belum tersedia" />
+}
+
+function PageHeader({ eyebrow, title, description, action, onAction }) {
+  return <div className="page-header"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <button className="button primary" onClick={onAction}>{action}</button>}</div>
+}
+
+function Dashboard({ navigate }) {
+  return <>
+    <PageHeader eyebrow="GARMENT IE CONTROL ROOM" title="Dasbor Utama" description="Ringkasan performa studi industrial engineering dan aktivitas produksi hari ini." action="+ Buat Studi Baru" onAction={() => navigate('/studies/new')} />
+    <div className="kpi-grid">{[['Studi Aktif', '12', '+3 minggu ini', 'blue'], ['Rata-rata Cycle Time', '28,4 dtk', '-2,1% vs bulan lalu', 'teal'], ['Efisiensi Rata-rata', '88,4%', '+4,6% vs bulan lalu', 'green'], ['Total Downtime', '42 mnt', '-12 mnt vs kemarin', 'orange']].map(([label, value, note, tone]) => <div className="kpi-card" key={label}><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div><div className={`kpi-note ${tone}`}>{note}</div></div>)}</div>
+    <div className="dashboard-grid"><section className="panel span-2"><div className="panel-header"><div><h2>Studi Terbaru</h2><p>Aktivitas studi yang perlu dilanjutkan.</p></div><Link to="/studies" className="text-link">Lihat semua</Link></div><StudyTable rows={studies.slice(0, 3)} compact /></section><section className="panel"><div className="panel-header"><div><h2>Target vs Aktual</h2><p>Output produksi hari ini.</p></div></div><div className="bar-chart"><div className="bar-group"><span>Line A1</span><i style={{height: '78%'}} /><b>94,8%</b></div><div className="bar-group"><span>Line A3</span><i style={{height: '92%'}} /><b>112,4%</b></div><div className="bar-group"><span>Line B2</span><i style={{height: '68%'}} /><b>86,1%</b></div><div className="bar-group"><span>Line C1</span><i style={{height: '84%'}} /><b>101,8%</b></div></div></section></div>
+  </>
+}
+
+function DashboardV2({ navigate }) {
+  return <>
+    <section className="dashboard-hero">
+      <div>
+        <div className="eyebrow">SENIN · 21 DESEMBER 2026 · SHIFT 1</div>
+        <h1>Selamat pagi, Budi.</h1>
+        <p>Berikut ringkasan studi dan performa line yang perlu Anda pantau hari ini.</p>
+      </div>
+      <div className="hero-actions"><button className="button secondary">▣ Export ringkasan</button><button className="button primary" onClick={() => navigate('/studies/new')}>+ Buat Studi Baru</button></div>
+    </section>
+    <div className="dashboard-status"><span className="live-pulse" /> Semua sistem operasional <span className="status-divider" /> <b>12 studi aktif</b><span className="status-divider" /><span>Sinkron terakhir 2 menit lalu</span></div>
+    <div className="kpi-grid rich-kpis">{[['Studi Aktif', '12', '3 perlu ditindaklanjuti', '▤', 'blue'], ['Rata-rata Cycle Time', '28,4 dtk', '−2,1% vs bulan lalu', '◷', 'teal'], ['Efisiensi Rata-rata', '88,4%', '+4,6% vs bulan lalu', '↗', 'green'], ['Total Downtime', '42 mnt', '−12 mnt vs kemarin', 'Ⅱ', 'orange']].map(([label, value, note, icon, tone]) => <div className={`kpi-card rich ${tone}`} key={label}><div className="kpi-top"><span className="kpi-label">{label}</span><span className="kpi-icon">{icon}</span></div><div className="kpi-value">{value}</div><div className={`kpi-note ${tone}`}>{note}</div></div>)}</div>
+    <div className="dashboard-grid primary-grid"><section className="panel span-2 active-study-panel"><div className="panel-header"><div><div className="eyebrow">LIVE MONITORING</div><h2>Studi yang sedang berjalan</h2><p>Pengukuran aktif yang memerlukan perhatian saat ini.</p></div><Status label="3 aktif" /></div><div className="active-study-list"><button className="active-study-row" onClick={() => navigate('/time-study')}><span className="study-marker blue-marker">◷</span><span className="study-main"><strong>STD-2026-041 · Time Study</strong><small>Polo Pique Pria · Pasang Kerah Polo</small></span><span className="study-metric"><b>28,15 dtk</b><small>cycle time rata-rata</small></span><span className="row-arrow">→</span></button><button className="active-study-row" onClick={() => navigate('/production-study')}><span className="study-marker orange-marker">◉</span><span className="study-main"><strong>STD-2026-040 · Production Study</strong><small>Kemeja Oxford L/S · Line A1</small></span><span className="study-metric"><b>94,8%</b><small>target vs aktual</small></span><span className="row-arrow">→</span></button><button className="active-study-row"><span className="study-marker teal-marker">⌁</span><span className="study-main"><strong>STD-2026-039 · Method Study</strong><small>Celana Chino · workstation 04</small></span><span className="study-metric"><b>Review</b><small>menunggu analisis</small></span><span className="row-arrow">→</span></button></div></section><section className="panel performance-panel"><div className="panel-header"><div><div className="eyebrow">OUTPUT LINE</div><h2>Target vs Aktual</h2><p>Performa produksi hari ini.</p></div><button className="more-button">•••</button></div><div className="line-performance"><div className="performance-summary"><strong>98,4%</strong><span>rata-rata pencapaian</span></div><div className="mini-bars"><div><i style={{height:'72%'}} /><span>A1</span></div><div><i style={{height:'92%'}} /><span>A3</span></div><div><i style={{height:'64%'}} /><span>B2</span></div><div><i style={{height:'83%'}} /><span>C1</span></div><div><i style={{height:'76%'}} /><span>C2</span></div></div><div className="performance-legend"><span><i className="legend-blue" /> Target</span><span><i className="legend-teal" /> Aktual</span></div></div></section></div>
+    <div className="dashboard-grid secondary-grid"><section className="panel span-2"><div className="panel-header"><div><div className="eyebrow">WORKSPACE</div><h2>Studi terbaru</h2><p>Aktivitas studi yang paling baru diperbarui.</p></div><Link to="/studies" className="text-link">Lihat semua →</Link></div><StudyTable rows={studies.slice(0, 3)} compact /></section><section className="panel activity-panel"><div className="panel-header"><div><div className="eyebrow">AUDIT TRAIL</div><h2>Aktivitas terbaru</h2></div><button className="more-button">•••</button></div><div className="activity-list"><div><span className="activity-dot success-dot" /><p><b>STD-2026-040</b> dikirim untuk approval<span>8 menit lalu · Budi Santoso</span></p></div><div><span className="activity-dot blue-dot" /><p><b>STD-2026-041</b> pengukuran baru dimulai<span>22 menit lalu · Rudi Hartono</span></p></div><div><span className="activity-dot orange-dot" /><p><b>Line A1</b> mencatat downtime 4 menit<span>41 menit lalu · Production</span></p></div></div><Link to="/reports" className="activity-link">Buka activity history →</Link></section></div>
+  </>
+}
+
+function StudyList({ navigate }) {
+  const [liveRows, setLiveRows] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [query, setQuery] = useState('')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  useEffect(() => {
+    let active = true
+    listStudies().then(({ data, configured, error }) => {
+      if (!active) return
+      if (error) { setLoadError(error.message); return }
+      if (!configured || !data?.length) return
+      setLiveRows(data.map(row => ({ id: row.study_code, type: row.study_type.replaceAll('_', ' '), style: row.style_name || row.style_code, line: row.line_name || '-', owner: '-', status: row.status === 'waiting_approval' ? 'Waiting for Approval' : row.status.replaceAll('_', ' '), date: row.study_date })))
+    })
+    return () => { active = false }
+  }, [])
+  const rows = liveRows || studies
+  const filteredRows = rows.filter(row => {
+    const haystack = `${row.id} ${row.type} ${row.style} ${row.line} ${row.owner}`.toLowerCase()
+    const matchesQuery = haystack.includes(query.toLowerCase())
+    const matchesType = typeFilter === 'all' || row.type.toLowerCase().replaceAll(' ', '_') === typeFilter
+    const matchesStatus = statusFilter === 'all' || row.status.toLowerCase().replaceAll(' ', '_') === statusFilter
+    return matchesQuery && matchesType && matchesStatus
+  })
+  return <><PageHeader eyebrow="WORKSPACE" title="Studi Saya" description="Kelola seluruh studi Time Study, Production Study, dan Method Study." action="+ Buat Studi Baru" onAction={() => navigate('/studies/new')} /><div className="toolbar"><input className="input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari ID, style, atau IE Engineer..." /><select className="input" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Semua tipe studi</option><option value="time_study">Time Study</option><option value="production_study">Production Study</option><option value="method_study">Method Study</option></select><select className="input" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Semua status</option><option value="draft">Draft</option><option value="in_progress">In Progress</option><option value="approved">Approved</option><option value="waiting_for_approval">Waiting for Approval</option></select></div>{loadError && <div className="form-notice error-notice">{loadError}</div>}<section className="panel"><div className="table-result-count">Menampilkan <b>{filteredRows.length}</b> dari {rows.length} studi</div><StudyTable rows={filteredRows} /></section></>
+}
+
+function StudyTable({ rows, compact }) {
+  return <div className="table-wrap"><table><thead><tr><th>Study ID</th><th>Tipe Studi</th><th>Style</th><th>Line</th><th>Owner</th><th>Status</th><th>Tanggal</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td className="mono">{row.id}</td><td>{row.type}</td><td><strong>{row.style}</strong></td><td>{row.line}</td><td>{row.owner}</td><td><Status label={row.status} /></td><td>{row.date}</td><td><button className="row-action">Buka</button></td></tr>)}</tbody></table></div>
+}
+
+function NewStudy({ navigate }) {
+  const [studyType, setStudyType] = useState('time_study')
+  const [form, setForm] = useState({ styleCode: 'PL-2026-88', styleName: 'Polo Pique Pria', lineName: 'Line Sewing A3', department: 'Sewing', shiftName: 'Shift 1 (07:00 – 15:00)', targetOutput: '120', studyDate: new Date().toISOString().slice(0, 10) })
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const update = (key, value) => setForm(current => ({ ...current, [key]: value }))
+  const targetPath = studyType === 'time_study' ? '/time-study' : studyType === 'production_study' ? '/production-study' : '/analysis'
+  const saveStudy = async (goToStudy = false) => {
+    setSaving(true)
+    setError('')
+    const input = { study_code: `STD-${new Date().getFullYear()}-${String(Date.now()).slice(-3)}`, study_type: studyType, status: 'draft', style_code: form.styleCode, style_name: form.styleName, line_name: form.lineName, department: form.department, shift_name: form.shiftName, target_output: Number(form.targetOutput) || null, study_date: form.studyDate }
+    const result = await createStudy(input)
+    setSaving(false)
+    if (!result.configured) {
+      setNotice('Mode demo: data belum dikirim ke Supabase. Isi .env.local untuk mengaktifkan penyimpanan.')
+      if (goToStudy) navigate(targetPath)
+      return
+    }
+    if (result.error) {
+      setError(result.error.message || 'Studi belum dapat disimpan.')
+      return
+    }
+    setNotice('Studi berhasil disimpan.')
+    if (goToStudy) navigate(targetPath)
+    else navigate('/studies')
+  }
+  const typeOptions = [['time_study', '◷', 'Time Study', 'Pengukuran cycle time dan kalkulasi SMV.'], ['production_study', '◉', 'Production Study', 'Pemantauan output, target, dan downtime line.'], ['method_study', '⌁', 'Method Study', 'Analisis gerakan dan tata letak workstation.']]
+  return <><PageHeader eyebrow="WORKSPACE / STUDI BARU" title="Buat Studi Baru" description="Isi informasi inti, lalu lanjutkan ke ruang kerja pengukuran." /><div className="stepper"><span className="current">1 Pilih tipe studi</span><span>2 Informasi studi</span><span>3 Pengukuran</span><span>4 Analisis</span></div><form className="panel form-panel" onSubmit={event => { event.preventDefault(); saveStudy(true) }}><h2>Mulai dari informasi sederhana</h2><p className="panel-description">Data ini menjadi identitas studi dan dapat dilengkapi lagi setelah pengukuran.</p><div className="study-type-grid">{typeOptions.map(([value, icon, title, description]) => <button type="button" key={value} className={`study-type ${studyType === value ? 'selected' : ''}`} onClick={() => setStudyType(value)}><span className="type-icon">{icon}</span><strong>{title}</strong><small>{description}</small></button>)}</div><div className="form-grid"><label>Kode Style<input className="input" value={form.styleCode} onChange={event => update('styleCode', event.target.value)} required /></label><label>Nama Style<input className="input" value={form.styleName} onChange={event => update('styleName', event.target.value)} required /></label><label>Line Produksi<input className="input" value={form.lineName} onChange={event => update('lineName', event.target.value)} /></label><label>Departemen<input className="input" value={form.department} onChange={event => update('department', event.target.value)} /></label><label>Shift<input className="input" value={form.shiftName} onChange={event => update('shiftName', event.target.value)} /></label><label>Target Output (pcs/jam)<input className="input" type="number" min="1" value={form.targetOutput} onChange={event => update('targetOutput', event.target.value)} /></label><label>Tanggal Pelaksanaan<input className="input" type="date" value={form.studyDate} onChange={event => update('studyDate', event.target.value)} required /></label></div>{notice && <div className="form-notice success-notice">{notice}</div>}{error && <div className="form-notice error-notice">{error}</div>}<div className="form-actions"><button type="button" className="button secondary" onClick={() => navigate('/studies')}>Kembali</button><button type="button" className="button secondary" disabled={saving} onClick={() => saveStudy(false)}>Simpan Draf</button><button type="submit" className="button primary" disabled={saving}>{saving ? 'Menyimpan...' : 'Mulai Pengukuran →'}</button></div></form></>
+}
+
+function SheetImport() {
+  return <><PageHeader eyebrow="INTEGRASI DATA" title="Impor Google Sheet" description="Hubungkan template Google Sheet untuk mengisi master data dan parameter studi." /><div className="import-grid"><section className="panel"><div className="upload-box"><div className="upload-icon">▥</div><h2>Hubungkan Google Sheet</h2><p>Gunakan template resmi agar kolom dapat dipetakan secara otomatis.</p><button className="button primary">Hubungkan Google Sheet</button><span className="muted">atau unggah file .xlsx / .csv</span></div></section><section className="panel"><h2>Template yang didukung</h2><div className="template-list">{['Study_Info', 'Operators', 'Machines', 'Processes', 'Time_Observations', 'Production_Output', 'Downtime'].map(name => <div className="template-row" key={name}><span>▤</span><strong>{name}</strong><span className="muted">Worksheet</span></div>)}</div></section></div></>
+}
+
+function TimeStudy() {
+  const [running, setRunning] = useState(false)
+  const [elapsed, setElapsed] = useState(27.42)
+  useEffect(() => { if (!running) return undefined; const id = setInterval(() => setElapsed(v => v + 0.1), 100); return () => clearInterval(id) }, [running])
+  return <><PageHeader eyebrow="STD-2026-041 / TIME STUDY" title="Ruang Kerja Time Study" description="Pengukuran langsung cycle time per elemen kerja." /><div className="context-strip">{[['Style', 'Polo Pique Pria'], ['Line', 'Line Sewing A3'], ['Proses Aktif', 'Pasang Kerah Polo'], ['Operator', 'Rudi Hartono (OP-115)'], ['Mesin', 'SNLS-04'], ['Allowance', '15%']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div><div className="measurement-grid"><section className="panel timer-panel"><span className="kpi-label">STOPWATCH PENGUKURAN LANGSUNG</span><div className="timer">{formatTimer(elapsed)}</div><div className="timer-metrics"><div><span>Cycle Time Saat Ini</span><strong>{elapsed.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Rata-rata Cycle Time</span><strong>28,15 dtk</strong></div></div><div className="measure-actions"><button className="button primary large" onClick={() => setRunning(!running)}>{running ? 'Ⅱ Jeda' : '▶ Mulai / Catat Siklus'}</button><button className="button secondary large">↶ Undo</button><button className="button secondary large danger-text">↻ Reset</button></div></section><section className="panel rating-panel"><h2>Input Rating Operator</h2><p className="panel-description">Standar normal = 100%.</p><div className="rating-buttons"><button>95%</button><button className="selected">100%</button><button>105%</button></div><label>Nilai Rating Kustom (%)<input className="input" type="number" defaultValue="100" /></label><div className="formula-box"><span>Estimasi Basic Time</span><strong>28,15 dtk</strong></div></section></div><section className="panel"><div className="panel-header"><div><h2>Tabel Observasi Pengukuran</h2><p>Catatan siklus waktu per proses dan operator.</p></div><Status label="Pengukuran Aktif" /></div><StudyTable rows={[]} /></section></>
+}
+
+function ProductionStudy() { return <><PageHeader eyebrow="STD-2026-040 / PRODUCTION STUDY" title="Ruang Kerja Production Study" description="Pantau output line, target per jam, dan downtime secara langsung." /><div className="context-strip">{[['Style', 'Kemeja Oxford L/S'], ['Line', 'Line A1'], ['Operator', 'Tim Line A1'], ['Target', '270 pcs'], ['Shift', '07:00 – 15:00']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div><section className="panel production-timer"><span className="kpi-label">TIMER SESI PRODUKSI</span><div className="timer">02:14:35</div><div className="production-actions"><button className="button primary large">▣ Tambah Output <b>+10 pcs</b></button><button className="button warning large">Ⅱ Mulai Downtime</button><button className="button secondary large">▶ Akhiri Downtime</button></div><label>Alasan Downtime<select className="input"><option>Putus Benang / Ganti Bobbin</option><option>Jarum Patah</option><option>Tunggu Bahan dari Cutting</option><option>Perbaikan Mesin (Mekanik)</option></select></label></section><div className="dashboard-grid"><section className="panel"><div className="panel-header"><div><h2>Target vs Aktual</h2><p className="mono">256 / 270 pcs (94,8%)</p></div></div><div className="progress-track"><i style={{width: '94.8%'}} /></div><div className="timeline"><div><b>Output +10 pcs dicatat</b><span>09:14:20</span></div><div className="warning-line"><b>Downtime selesai: Putus Benang (4 mnt)</b><span>09:08:12</span></div><div><b>Output +10 pcs dicatat</b><span>09:01:45</span></div></div></section><section className="panel"><h2>Output per Jam</h2><div className="big-stat">114 <small>pcs/jam</small></div><p className="success-text">+4,2% dari target line</p></section></div></> }
+function Analysis() { return <><PageHeader eyebrow="ANALISIS STUDI" title="Hasil & Analisis" description="Ringkasan hasil pengukuran dan indikator performa studi." action="Export Report" /><div className="kpi-grid">{[['Cycle Time', '28,15 dtk', 'per pcs'], ['SMV', '0,83 mnt', 'allowance 15%'], ['Capacity', '128 pcs/jam', '100% capacity'], ['Efficiency', '88,4%', 'target 85%']].map(([label, value, note]) => <div className="kpi-card" key={label}><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div><div className="kpi-note teal">{note}</div></div>)}</div><div className="dashboard-grid"><section className="panel span-2"><h2>Target vs Aktual</h2><div className="analysis-chart"><div className="chart-line blue-line" /><div className="chart-line teal-line" /></div><div className="legend"><span className="blue-dot" /> Target <span className="teal-dot" /> Aktual</div></section><section className="panel"><h2>Process Bottleneck</h2><div className="bottleneck"><b>Pasang Kerah Polo</b><span>32,4 dtk</span></div><div className="bottleneck"><b>Top Stitch Kerah</b><span>30,1 dtk</span></div><div className="bottleneck"><b>Join Shoulder</b><span>28,8 dtk</span></div></section></div></> }
+function Approval() { return <><PageHeader eyebrow="REVIEW WORKFLOW" title="Persetujuan Supervisor" description="Review dan validasi hasil studi sebelum dirilis." /><section className="panel approval-card"><div className="approval-head"><div><Status label="Waiting for Approval" /><h2>STD-2026-040 · Production Study</h2><p>Kemeja Oxford L/S · Line A1 · Rina Sari</p></div><div className="approval-meta"><span>Dikirim oleh</span><strong>Budi Santoso</strong><span>20 Des 2026, 16:42</span></div></div><div className="approval-summary"><div><span>Cycle Time</span><strong>31,6 dtk</strong></div><div><span>Output Aktual</span><strong>256 pcs</strong></div><div><span>Efficiency</span><strong>94,8%</strong></div><div><span>Downtime</span><strong>18 mnt</strong></div></div><label>Catatan verifikasi<textarea className="input" rows="4" defaultValue="Data cycle time dan allowance 15% sudah sesuai standar pabrik. Siap disetujui dan dirilis ke tim PPIC." /></label><div className="form-actions"><button className="button danger">Tolak</button><button className="button secondary">Minta Revisi</button><button className="button success">✓ Setujui Laporan</button></div></section></> }
+function Reports() { return <><PageHeader eyebrow="DOKUMEN" title="Laporan & Riwayat" description="Akses laporan yang telah dibuat dan histori perubahan studi." /><div className="toolbar"><input className="input" placeholder="Cari Study ID atau style..." /><select className="input"><option>Semua jenis laporan</option><option>Time Study</option><option>Production Study</option></select><button className="button secondary">Export CSV</button></div><section className="panel"><StudyTable rows={studies.filter(s => s.status === 'Approved' || s.status === 'Waiting for Approval')} /></section></> }
+function Status({ label }) { const cls = label.includes('Approved') || label.includes('Aktif') ? 'success' : label.includes('Waiting') ? 'warning' : label.includes('Draft') ? 'neutral' : 'blue'; return <span className={`status ${cls}`}>{label}</span> }
+function EmptyPage({ title }) { return <div className="empty-page"><div className="empty-icon">⌁</div><h1>{title}</h1><p>Halaman ini akan dihubungkan pada fase berikutnya.</p></div> }
+function Login({ onLogin, notice }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async event => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    const result = await signIn(email, password)
+    setBusy(false)
+    if (result.error) {
+      setError(result.error.message || 'Email atau kata sandi tidak sesuai.')
+      return
+    }
+    onLogin(result.data?.user)
+  }
+  return <div className="login-page"><form className="login-card" onSubmit={submit}><div className="brand-mark large">IE</div><div className="eyebrow">GARMENT IE CONTROL ROOM</div><h1>Masuk ke workspace</h1><p>Kelola studi industrial engineering dengan data yang terukur.</p><label>Email perusahaan<input className="input" value={email} onChange={event => setEmail(event.target.value)} type="email" required /></label><label>Kata sandi<input className="input" value={password} onChange={event => setPassword(event.target.value)} type="password" required /></label>{notice && !error && <div className="form-notice">{notice}</div>}{error && <div className="form-notice error-notice">{error}</div>}<button className="button primary full" disabled={busy}>{busy ? 'Memeriksa...' : 'Masuk'}</button><a href="#forgot" className="text-link center">Lupa kata sandi?</a></form></div>
+}
+function formatTimer(seconds) { const min = Math.floor(seconds / 60).toString().padStart(2, '0'); const sec = (seconds % 60).toFixed(2).padStart(5, '0'); return `${min}:${sec}` }
+
+function TimeStudyV2() {
+  const [running, setRunning] = useState(false)
+  const [elapsed, setElapsed] = useState(27.42)
+  const [laps, setLaps] = useState([
+    ['01', '27,88 dtk', '100%', '27,88 dtk', '09:14:20'],
+    ['02', '28,15 dtk', '100%', '28,15 dtk', '09:14:48'],
+    ['03', '27,62 dtk', '95%', '26,24 dtk', '09:15:16'],
+    ['04', '29,10 dtk', '105%', '30,56 dtk', '09:15:45'],
+  ])
+  useEffect(() => { if (!running) return undefined; const id = setInterval(() => setElapsed(v => v + 0.1), 100); return () => clearInterval(id) }, [running])
+  const record = () => { setLaps(v => [...v, [String(v.length + 1).padStart(2, '0'), `${elapsed.toFixed(2).replace('.', ',')} dtk`, '100%', `${elapsed.toFixed(2).replace('.', ',')} dtk`, '09:16:12']]); setElapsed(0); setRunning(true) }
+  return <>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> STD-2026-041</div><div className="workspace-title-row"><div><div className="eyebrow">TIME STUDY · PENGUKURAN LANGSUNG</div><h1>Pasang Kerah Polo</h1><p>STD-2026-041 · Polo Pique Pria · Line Sewing A3</p></div><Status label="Pengukuran Aktif" /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success">✓ Selesai Studi</button></div></div>
+    <div className="context-strip enhanced-context">{[['Style', 'Polo Pique Pria'], ['Line', 'Line Sewing A3'], ['Operator', 'Rudi Hartono (OP-115)'], ['Mesin', 'SNLS-04'], ['Observer', 'Budi Santoso'], ['Allowance', '15%']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    <div className="time-workspace-grid"><section className="panel live-clock-card"><div className="clock-top"><span className="eyebrow">STOPWATCH PENGUKURAN LANGSUNG</span><span className="recording-indicator"><i /> {running ? 'Merekam' : 'Siap mengukur'}</span></div><div className="timer live-timer">{formatTimer(elapsed)}</div><div className="timer-subtitle">Waktu siklus berjalan</div><div className="clock-stats"><div><span>Cycle Time saat ini</span><strong>{elapsed.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Rata-rata</span><strong>28,15 dtk</strong></div><div><span>Observasi</span><strong>{String(laps.length).padStart(2, '0')}</strong></div></div><div className="clock-controls"><button className="button primary record-button" onClick={record}>● Catat Siklus</button><button className="button secondary large" onClick={() => setRunning(!running)}>{running ? 'Ⅱ Jeda' : '▶ Mulai'}</button><button className="button secondary large" onClick={() => setElapsed(0)}>↻ Reset</button></div><div className="keyboard-hint">Tekan <kbd>Space</kbd> untuk mulai/jeda · <kbd>Enter</kbd> untuk mencatat siklus</div></section><section className="panel rating-card"><div className="panel-header"><div><div className="eyebrow">RATING OPERATOR</div><h2>Input Rating</h2><p>Standar normal = 100%.</p></div><span className="help-badge">?</span></div><div className="rating-buttons large-rating"><button>95%</button><button className="selected">100%</button><button>105%</button></div><label>Nilai kustom (%)<input className="input" type="number" defaultValue="100" /></label><div className="basic-time-result"><span>Estimasi Basic Time</span><strong>28,15 dtk</strong><small>Cycle time × rating</small></div><div className="rating-note">Rating digunakan untuk menyesuaikan kecepatan operator terhadap standar normal.</div></section></div>
+    <section className="panel observation-panel"><div className="panel-header"><div><div className="eyebrow">DATA PENGUKURAN</div><h2>Observasi Siklus</h2><p>Catatan waktu yang telah direkam untuk proses aktif.</p></div><button className="button secondary">↓ Export data</button></div><div className="table-wrap"><table className="observation-table"><thead><tr><th>No</th><th>Cycle Time</th><th>Rating</th><th>Basic Time</th><th>Waktu Catat</th><th>Status</th><th /></tr></thead><tbody>{laps.map(row => <tr key={row[0]}><td className="mono">{row[0]}</td><td className="mono strong-cell">{row[1]}</td><td><span className="rating-pill">{row[2]}</span></td><td className="mono">{row[3]}</td><td className="mono muted-cell">{row[4]}</td><td><span className="status success">Tersimpan</span></td><td><button className="row-action">•••</button></td></tr>)}</tbody></table></div><div className="observation-footer"><span><b>{laps.length}</b> observasi tersimpan</span><span>Rata-rata cycle time <b>28,19 dtk</b></span><span>Variasi <b className="success-text">±0,72 dtk</b></span></div></section>
+  </>
+}
+
+function ProductionStudyV2() {
+  const [output, setOutput] = useState(256)
+  const [downtime, setDowntime] = useState(false)
+  return <>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> STD-2026-040</div><div className="workspace-title-row"><div><div className="eyebrow">PRODUCTION STUDY · LIVE MONITORING</div><h1>Line A1 · Kemeja Oxford L/S</h1><p>Pemantauan output dan downtime line secara langsung.</p></div><Status label="Line Berjalan" /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success">✓ Selesai Sesi</button></div></div>
+    <div className="context-strip enhanced-context production-context">{[['Style', 'Kemeja Oxford L/S'], ['Line', 'Line A1'], ['Section', 'Sewing'], ['Target', '270 pcs'], ['Shift', '07:00 – 15:00'], ['Observer', 'Budi Santoso']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    <div className="production-workspace-grid"><section className="panel production-live-card"><div className="clock-top"><span className="eyebrow">TIMER SESI PRODUKSI</span><span className="recording-indicator"><i /> Sesi berjalan</span></div><div className="timer live-timer">02:14:35</div><div className="production-kpis"><div><span>Output aktual</span><strong>{output} <small>/ 270 pcs</small></strong></div><div><span>Output per jam</span><strong>114 <small>pcs/jam</small></strong></div><div><span>Downtime</span><strong className="orange-number">18 <small>menit</small></strong></div></div><div className="production-command-grid"><button className="command-button output-command" onClick={() => setOutput(v => v + 10)}><span>▣</span><strong>+10 pcs</strong><small>Tambah output</small></button><button className={`command-button downtime-command ${downtime ? 'active' : ''}`} onClick={() => setDowntime(!downtime)}><span>Ⅱ</span><strong>{downtime ? 'Akhiri' : 'Mulai'} downtime</strong><small>{downtime ? 'Downtime sedang berjalan' : 'Catat waktu berhenti'}</small></button><button className="command-button secondary-command"><span>↶</span><strong>Undo terakhir</strong><small>Batalkan pencatatan</small></button></div><label className="downtime-select">Alasan Downtime<select className="input"><option>Putus Benang / Ganti Bobbin</option><option>Jarum Patah</option><option>Tunggu Bahan dari Cutting</option><option>Perbaikan Mesin (Mekanik)</option><option>Ketidakseimbangan Line (Bottleneck)</option></select></label></section><aside className="panel production-status-card"><div className="panel-header"><div><div className="eyebrow">PERFORMA HARI INI</div><h2>Target vs Aktual</h2></div><span className="status success">94,8%</span></div><div className="target-number"><strong>{output}</strong><span>/ 270 pcs</span></div><div className="progress-track big-progress"><i style={{width: `${Math.min(output / 270 * 100, 100)}%`}} /></div><div className="target-labels"><span>0 pcs</span><b>Target 270 pcs</b><span>100%</span></div><div className="status-divider-wide" /><div className="small-stat-row"><span>Gap ke target</span><b>{Math.max(270 - output, 0)} pcs</b></div><div className="small-stat-row"><span>Efisiensi line</span><b className="success-text">88,4%</b></div><div className="small-stat-row"><span>Estimasi akhir shift</span><b>+32 pcs</b></div></aside></div>
+    <div className="dashboard-grid production-bottom-grid"><section className="panel span-2"><div className="panel-header"><div><div className="eyebrow">EVENT LOG</div><h2>Linimasa Output & Downtime</h2><p>Aktivitas pencatatan sesi produksi.</p></div><button className="button secondary">Export log</button></div><div className="event-timeline"><div className="event-item"><span className="event-icon output-event">+</span><div><b>Output +10 pcs dicatat</b><small>Jumlah output menjadi {output} pcs</small></div><time>09:14:20</time></div><div className="event-item"><span className="event-icon downtime-event">Ⅱ</span><div><b>Downtime selesai · Putus Benang</b><small>Durasi downtime 4 menit</small></div><time>09:08:12</time></div><div className="event-item"><span className="event-icon output-event">+</span><div><b>Output +10 pcs dicatat</b><small>Jumlah output menjadi 246 pcs</small></div><time>09:01:45</time></div></div></section><section className="panel hourly-panel"><div className="panel-header"><div><div className="eyebrow">PER JAM</div><h2>Output</h2></div></div><div className="hourly-stat"><strong>114</strong><span>pcs/jam</span></div><div className="hourly-bars"><i style={{height:'65%'}} /><i style={{height:'78%'}} /><i className="active" style={{height:'88%'}} /><i style={{height:'55%'}} /><i style={{height:'72%'}} /></div><div className="hour-labels"><span>07</span><span>08</span><span>09</span><span>10</span><span>11</span></div></section></div>
+  </>
+}
+
+export default App

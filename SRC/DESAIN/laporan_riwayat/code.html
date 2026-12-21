@@ -1,0 +1,403 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laporan &amp; Riwayat — Garment IE Control Room</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#0F766E',
+        'on-success': '#FFFFFF',
+        'success-container': '#CCFBF1',
+        'on-success-container': '#134E4A',
+        'warning': '#C2410C',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFEDD5',
+        'on-warning-container': '#7C2D12',
+        'navy-surface': '#0F172A',
+        'on-navy-surface': '#F8FAFC',
+        'light-primary': '#0037B0',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1D4ED8',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-tertiary': '#004E47',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#0F766E',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7F9FB',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F7F9FB',
+        'light-surface-dim': '#D8DADC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#002682',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#CBD5E1',
+        'dark-on-secondary': '#1E293B',
+        'dark-secondary-container': '#334155',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-tertiary': '#5EEAD4',
+        'dark-on-tertiary': '#003732',
+        'dark-tertiary-container': '#0F766E',
+        'dark-on-tertiary-container': '#CCFBF1',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0B1120',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#0B1120',
+        'dark-surface-container-low': '#1E293B',
+        'dark-surface-container': '#334155',
+        'dark-surface-container-high': '#475569',
+        'dark-surface-container-highest': '#64748B',
+        'dark-on-surface': '#F1F5F9',
+        'dark-surface-variant': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F1F5F9',
+        'dark-inverse-on-surface': '#0F172A',
+        'dark-inverse-primary': '#1D4ED8',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Spline Sans Mono"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '64px', letterSpacing: '-1px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', fontWeight: '600' }],
+        'mono-lg': ['24px', { lineHeight: '30px', fontWeight: '600' }],
+        'mono-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Sidebar Navigasi -->
+    <aside id="app-sidebar" class="w-64 shrink-0 bg-navy-surface text-on-navy-surface hidden lg:flex flex-col min-h-[1024px] border-r border-light-outline-variant" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="h-16 px-gutter-md flex items-center gap-gutter-sm border-b border-dark-outline-variant">
+        <div class="w-8 h-8 rounded-md bg-light-primary-container flex items-center justify-center shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="#FFFFFF" stroke-width="2"></rect>
+            <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="#93C5FD" stroke-width="2"></rect>
+            <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="#93C5FD" stroke-width="2"></rect>
+            <path d="M13 17H21M17 13V21" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"></path>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <p data-design-text-token="title-md" class="font-headline text-title-md text-on-navy-surface leading-tight">Garment IE</p>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant leading-tight">Control Room</p>
+        </div>
+      </div>
+
+      <nav aria-label="Navigasi utama" class="flex-1 p-gutter-sm flex flex-col gap-gutter-xs">
+        <a href="../main-dashboard/MainDashboard.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Dasbor Utama</span>
+        </a>
+        <a href="../study-project-list/StudyProjectList.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Proyek Studi</span>
+        </a>
+        <a href="../create-new-study/CreateNewStudy.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add_circle</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Buat Studi Baru</span>
+        </a>
+        <a href="../google-sheet-import/GoogleSheetImport.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">table_view</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Impor Google Sheet</span>
+        </a>
+        <a href="../time-study-workspace/TimeStudyWorkspace.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">timer</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Time Study</span>
+        </a>
+        <a href="../production-study-workspace/ProductionStudyWorkspace.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">precision_manufacturing</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Production Study</span>
+        </a>
+        <a href="../results-and-analysis/ResultsAndAnalysis.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">analytics</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Hasil &amp; Analisis</span>
+        </a>
+        <a href="../supervisor-approval/SupervisorApproval.html" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded-md text-dark-on-surface-variant hover:bg-dark-surface-container hover:text-on-navy-surface transition-colors duration-state-change">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">verified</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Persetujuan</span>
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-2 py-0.5 rounded-full bg-warning text-on-warning tabular-nums">4</span>
+        </a>
+        <a href="../reports-and-history/ReportsAndHistory.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-primary-container text-light-on-primary-container">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">description</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Laporan &amp; Riwayat</span>
+        </a>
+      </nav>
+
+      <div class="p-gutter-md border-t border-dark-outline-variant">
+        <p data-design-text-token="label-md" class="font-label text-label-md text-on-navy-surface">Pabrik Cikarang • Plant A</p>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant">Shift 1 (07:00 – 15:00)</p>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Topbar -->
+      <header class="sticky top-0 z-20 h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-md lg:px-gutter-lg flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm flex-1 max-w-md">
+          <button type="button" aria-label="Buka menu navigasi" onclick="document.getElementById(&#39;app-sidebar&#39;).classList.toggle(&#39;hidden&#39;); document.getElementById(&#39;app-sidebar&#39;).classList.toggle(&#39;fixed&#39;); document.getElementById(&#39;app-sidebar&#39;).classList.toggle(&#39;z-30&#39;);" class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-md border border-light-outline-variant text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+          </button>
+          <div class="relative flex items-center w-full">
+            <span class="material-symbols-outlined text-[18px] text-light-outline absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" placeholder="Cari ID studi, style, atau line..." class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low pl-10 pr-gutter-md py-1.5 text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:bg-light-surface-container-lowest focus:ring-1 focus:ring-light-primary">
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" aria-label="Notifikasi (3 belum dibaca)" class="relative inline-flex items-center justify-center w-10 h-10 rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" aria-hidden="true" class="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[20px] h-[20px] px-1 rounded-full bg-light-primary text-light-on-primary tabular-nums">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">3</span>
+            </span>
+          </button>
+          <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
+            <div class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-label text-label-md shrink-0">BS</div>
+            <div class="hidden sm:block">
+              <p data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface leading-tight">Budi Santoso</p>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant leading-tight">Senior IE Engineer</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-[1440px] w-full mx-auto flex flex-col gap-gutter-lg">
+        <!-- Breadcrumb & Title -->
+        <div class="flex flex-col gap-gutter-xs">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-gutter-xs text-light-on-surface-variant">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Control Room</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Laporan &amp; Riwayat</span>
+          </nav>
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Laporan &amp; Riwayat Versi</h1>
+        </div>
+
+        <!-- Filter Laporan -->
+        <section aria-label="Filter laporan" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm">
+          <input type="search" placeholder="Cari Style atau ID Laporan..." class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-sm text-body-md">
+          <select class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-sm text-body-md">
+            <option>Semua Line</option>
+            <option>Line A1</option>
+            <option>Line A2</option>
+            <option>Line A3</option>
+          </select>
+          <select class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-sm text-body-md">
+            <option>Semua Tipe Studi</option>
+            <option>Time Study</option>
+            <option>Production Study</option>
+            <option>Method Study</option>
+          </select>
+          <select class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-sm text-body-md">
+            <option>Semua Status</option>
+            <option>Disetujui</option>
+            <option>Diarsipkan</option>
+          </select>
+          <input type="date" value="2026-12-21" class="rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-sm text-body-md">
+        </section>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Daftar Laporan -->
+          <section class="xl:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+            <header class="p-gutter-md border-b border-light-outline-variant">
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Daftar Laporan Resmi</h2>
+            </header>
+            <div class="divide-y divide-light-outline-variant">
+              <div class="p-gutter-md bg-light-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-primary tabular-nums">RPT-2026-039</span>
+                    <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Disetujui</span>
+                  </div>
+                  <p data-design-text-token="title-md" class="font-headline text-title-md text-light-on-surface">Jaket Fleece Hoodie • Line A2</p>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Time Study • Diperbarui 20 Des 2026 • v2.1</p>
+                </div>
+                <div class="flex items-center gap-gutter-xs shrink-0">
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md hover:bg-light-surface-container">Unduh</button>
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md bg-light-primary text-light-on-primary font-label text-label-md">Bagikan</button>
+                </div>
+              </div>
+
+              <div class="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm hover:bg-light-surface-container-low">
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">RPT-2026-036</span>
+                    <span class="px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Disetujui</span>
+                  </div>
+                  <p data-design-text-token="title-md" class="font-headline text-title-md text-light-on-surface">Kemeja Oxford L/S • Line A1</p>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Production Study • Diperbarui 18 Des 2026 • v1.0</p>
+                </div>
+                <div class="flex items-center gap-gutter-xs shrink-0">
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md hover:bg-light-surface-container">Unduh</button>
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md hover:bg-light-surface-container">Bagikan</button>
+                </div>
+              </div>
+
+              <div class="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm hover:bg-light-surface-container-low">
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">RPT-2026-031</span>
+                    <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Diarsipkan</span>
+                  </div>
+                  <p data-design-text-token="title-md" class="font-headline text-title-md text-light-on-surface">Kemeja Flanel Kotak • Line A1</p>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Time Study • Diperbarui 12 Des 2026 • v1.2</p>
+                </div>
+                <div class="flex items-center gap-gutter-xs shrink-0">
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md hover:bg-light-surface-container">Unduh</button>
+                  <button type="button" class="px-gutter-sm py-1.5 rounded-md border border-light-outline-variant bg-light-surface-container-lowest font-label text-label-md hover:bg-light-surface-container">Bagikan</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Pratinjau Laporan & Riwayat Versi -->
+          <section class="xl:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="border-b border-light-outline-variant pb-gutter-md flex items-center justify-between">
+              <div>
+                <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-light-on-surface">Pratinjau: RPT-2026-039</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Jaket Fleece Hoodie • Versi 2.1 (Aktif)</p>
+              </div>
+              <span class="material-symbols-outlined text-[24px] text-light-primary" aria-hidden="true">picture_as_pdf</span>
+            </header>
+
+            <div class="bg-light-surface-container-low border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex justify-between text-body-sm">
+                <span class="text-light-on-surface-variant">Total SMV:</span>
+                <span class="font-mono font-semibold tabular-nums">14,20 menit</span>
+              </div>
+              <div class="flex justify-between text-body-sm">
+                <span class="text-light-on-surface-variant">Efisiensi Rata-rata:</span>
+                <span class="font-mono font-semibold text-success tabular-nums">89,5%</span>
+              </div>
+              <div class="flex justify-between text-body-sm">
+                <span class="text-light-on-surface-variant">Disetujui Oleh:</span>
+                <span class="font-semibold">Hendra Gunawan (IE Manager)</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm pt-gutter-sm">
+              <h3 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Riwayat Versi</h3>
+              <ul class="divide-y divide-light-outline-variant border border-light-outline-variant rounded-md">
+                <li class="p-gutter-sm flex items-center justify-between text-body-sm">
+                  <div>
+                    <span class="font-mono font-semibold">v2.1</span>
+                    <span class="text-light-on-surface-variant ml-2">Final Disetujui</span>
+                  </div>
+                  <span class="font-mono text-light-on-surface-variant tabular-nums">20 Des 2026</span>
+                </li>
+                <li class="p-gutter-sm flex items-center justify-between text-body-sm">
+                  <div>
+                    <span class="font-mono font-semibold">v2.0</span>
+                    <span class="text-light-on-surface-variant ml-2">Revisi allowance mesin obras</span>
+                  </div>
+                  <span class="font-mono text-light-on-surface-variant tabular-nums">19 Des 2026</span>
+                </li>
+                <li class="p-gutter-sm flex items-center justify-between text-body-sm">
+                  <div>
+                    <span class="font-mono font-semibold">v1.0</span>
+                    <span class="text-light-on-surface-variant ml-2">Draf awal observasi</span>
+                  </div>
+                  <span class="font-mono text-light-on-surface-variant tabular-nums">18 Des 2026</span>
+                </li>
+              </ul>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>
