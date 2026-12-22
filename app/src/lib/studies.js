@@ -95,8 +95,24 @@ export async function getStudy(studyId) {
 
   const { data, error } = await supabase
     .from('studies')
-    .select('id, study_code, study_type, style_code, style_name, line_name, department, shift_name, target_output, allowance, study_date')
+    .select('id, study_code, study_type, status, style_code, style_name, line_name, department, shift_name, target_output, allowance, study_date')
     .eq('id', studyId)
+    .single()
+
+  return { data, error: wrap(error), configured: true }
+}
+
+export async function updateStudyStatus(studyId, status) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('studies')
+    .update({ status })
+    .eq('id', studyId)
+    .select('id, study_code, status, updated_at')
     .single()
 
   return { data, error: wrap(error), configured: true }

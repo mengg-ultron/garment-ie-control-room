@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { listStudies, createStudy, createStudiesBatch, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy, getTimeStudyAnalysis } from './lib/studies'
+import { listStudies, createStudy, createStudiesBatch, ensureStudyProcess, listTimeObservations, recordTimeObservation, getStudy, updateStudyStatus, listProductionOutputEvents, listDowntimes, recordProductionOutput, startDowntime, endDowntime, subscribeToProductionStudy, getTimeStudyAnalysis } from './lib/studies'
 import { signIn } from './lib/auth'
 import { useAuth } from './lib/AuthContext'
 import { downloadCsv } from './lib/export'
@@ -88,7 +88,7 @@ function PageRouter({ path, navigate }) {
   if (path === '/production-study') return <ProductionStudyPersisted />
   if (path === '/analysis') return <AnalysisPersisted />
   if (path === '/approval') return <Approval />
-  if (path === '/reports') return <ReportsPersisted />
+  if (path === '/reports') return <ReportsPersisted navigate={navigate} />
   return <EmptyPage title="Halaman belum tersedia" />
 }
 
@@ -133,7 +133,7 @@ function StudyList({ navigate }) {
       if (!active) return
       if (error) { setLoadError(error.message); return }
       if (!configured || !data?.length) return
-      setLiveRows(data.map(row => ({ id: row.study_code, type: row.study_type.replaceAll('_', ' '), style: row.style_name || row.style_code, line: row.line_name || '-', owner: '-', status: row.status === 'waiting_approval' ? 'Waiting for Approval' : row.status.replaceAll('_', ' '), date: row.study_date })))
+      setLiveRows(data.map(row => ({ id: row.study_code, studyId: row.id, type: row.study_type.replaceAll('_', ' '), style: row.style_name || row.style_code, line: row.line_name || '-', owner: '-', status: row.status === 'waiting_approval' ? 'Waiting for Approval' : row.status.replaceAll('_', ' '), date: row.study_date })))
     })
     return () => { active = false }
   }, [])
@@ -145,11 +145,19 @@ function StudyList({ navigate }) {
     const matchesStatus = statusFilter === 'all' || row.status.toLowerCase().replaceAll(' ', '_') === statusFilter
     return matchesQuery && matchesType && matchesStatus
   })
-  return <><PageHeader eyebrow="WORKSPACE" title="Studi Saya" description="Kelola seluruh studi Time Study, Production Study, dan Method Study." action="+ Buat Studi Baru" onAction={() => navigate('/studies/new')} /><div className="toolbar"><input className="input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari ID, style, atau IE Engineer..." /><select className="input" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Semua tipe studi</option><option value="time_study">Time Study</option><option value="production_study">Production Study</option><option value="method_study">Method Study</option></select><select className="input" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Semua status</option><option value="draft">Draft</option><option value="in_progress">In Progress</option><option value="approved">Approved</option><option value="waiting_for_approval">Waiting for Approval</option></select></div>{loadError && <div className="form-notice error-notice">{loadError}</div>}<section className="panel"><div className="table-result-count">Menampilkan <b>{filteredRows.length}</b> dari {rows.length} studi</div><StudyTable rows={filteredRows} /></section></>
+  const openStudy = row => navigate(`${studyWorkspacePath(row)}${row.studyId ? `?study=${row.studyId}` : ''}`)
+  return <><PageHeader eyebrow="WORKSPACE" title="Studi Saya" description="Kelola seluruh studi Time Study, Production Study, dan Method Study." action="+ Buat Studi Baru" onAction={() => navigate('/studies/new')} /><div className="toolbar"><input className="input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari ID, style, atau IE Engineer..." /><select className="input" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Semua tipe studi</option><option value="time_study">Time Study</option><option value="production_study">Production Study</option><option value="method_study">Method Study</option></select><select className="input" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="all">Semua status</option><option value="draft">Draft</option><option value="in_progress">In Progress</option><option value="approved">Approved</option><option value="waiting_for_approval">Waiting for Approval</option></select></div>{loadError && <div className="form-notice error-notice">{loadError}</div>}<section className="panel"><div className="table-result-count">Menampilkan <b>{filteredRows.length}</b> dari {rows.length} studi</div><StudyTable rows={filteredRows} onOpen={openStudy} /></section></>
 }
 
-function StudyTable({ rows, compact }) {
-  return <div className="table-wrap"><table><thead><tr><th>Study ID</th><th>Tipe Studi</th><th>Style</th><th>Line</th><th>Owner</th><th>Status</th><th>Tanggal</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td className="mono">{row.id}</td><td>{row.type}</td><td><strong>{row.style}</strong></td><td>{row.line}</td><td>{row.owner}</td><td><Status label={row.status} /></td><td>{row.date}</td><td><button className="row-action">Buka</button></td></tr>)}</tbody></table></div>
+function studyWorkspacePath(row) {
+  const type = String(row.type || '').toLowerCase()
+  if (type.includes('production')) return '/production-study'
+  if (type.includes('method')) return '/analysis'
+  return '/time-study'
+}
+
+function StudyTable({ rows, compact, onOpen }) {
+  return <div className="table-wrap"><table><thead><tr><th>Study ID</th><th>Tipe Studi</th><th>Style</th><th>Line</th><th>Owner</th><th>Status</th><th>Tanggal</th><th /></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td className="mono">{row.id}</td><td>{row.type}</td><td><strong>{row.style}</strong></td><td>{row.line}</td><td>{row.owner}</td><td><Status label={row.status} /></td><td>{row.date}</td><td><button className="row-action" onClick={() => onOpen?.(row)}>Buka</button></td></tr>)}</tbody></table></div>
 }
 
 function NewStudy({ navigate }) {
@@ -301,7 +309,7 @@ function AnalysisPersisted() {
 
 function Analysis() { return <><PageHeader eyebrow="ANALISIS STUDI" title="Hasil & Analisis" description="Ringkasan hasil pengukuran dan indikator performa studi." action="Export Report" /><div className="kpi-grid">{[['Cycle Time', '28,15 dtk', 'per pcs'], ['SMV', '0,83 mnt', 'allowance 15%'], ['Capacity', '128 pcs/jam', '100% capacity'], ['Efficiency', '88,4%', 'target 85%']].map(([label, value, note]) => <div className="kpi-card" key={label}><div className="kpi-label">{label}</div><div className="kpi-value">{value}</div><div className="kpi-note teal">{note}</div></div>)}</div><div className="dashboard-grid"><section className="panel span-2"><h2>Target vs Aktual</h2><div className="analysis-chart"><div className="chart-line blue-line" /><div className="chart-line teal-line" /></div><div className="legend"><span className="blue-dot" /> Target <span className="teal-dot" /> Aktual</div></section><section className="panel"><h2>Process Bottleneck</h2><div className="bottleneck"><b>Pasang Kerah Polo</b><span>32,4 dtk</span></div><div className="bottleneck"><b>Top Stitch Kerah</b><span>30,1 dtk</span></div><div className="bottleneck"><b>Join Shoulder</b><span>28,8 dtk</span></div></section></div></> }
 function Approval() { return <><PageHeader eyebrow="REVIEW WORKFLOW" title="Persetujuan Supervisor" description="Review dan validasi hasil studi sebelum dirilis." /><section className="panel approval-card"><div className="approval-head"><div><Status label="Waiting for Approval" /><h2>STD-2026-040 · Production Study</h2><p>Kemeja Oxford L/S · Line A1 · Rina Sari</p></div><div className="approval-meta"><span>Dikirim oleh</span><strong>Budi Santoso</strong><span>20 Des 2026, 16:42</span></div></div><div className="approval-summary"><div><span>Cycle Time</span><strong>31,6 dtk</strong></div><div><span>Output Aktual</span><strong>256 pcs</strong></div><div><span>Efficiency</span><strong>94,8%</strong></div><div><span>Downtime</span><strong>18 mnt</strong></div></div><label>Catatan verifikasi<textarea className="input" rows="4" defaultValue="Data cycle time dan allowance 15% sudah sesuai standar pabrik. Siap disetujui dan dirilis ke tim PPIC." /></label><div className="form-actions"><button className="button danger">Tolak</button><button className="button secondary">Minta Revisi</button><button className="button success">✓ Setujui Laporan</button></div></section></> }
-function ReportsPersisted() {
+function ReportsPersisted({ navigate }) {
   const [liveRows, setLiveRows] = useState(null)
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -313,7 +321,7 @@ function ReportsPersisted() {
       if (!active) return
       if (error) { setLoadError(error.message); return }
       if (!configured || !data?.length) return
-      setLiveRows(data.map(row => ({ id: row.study_code, type: row.study_type.replaceAll('_', ' '), style: row.style_name || row.style_code, line: row.line_name || '-', owner: '-', status: row.status === 'waiting_approval' ? 'Waiting for Approval' : row.status.replaceAll('_', ' '), date: row.study_date })))
+      setLiveRows(data.map(row => ({ id: row.study_code, studyId: row.id, type: row.study_type.replaceAll('_', ' '), style: row.style_name || row.style_code, line: row.line_name || '-', owner: '-', status: row.status === 'waiting_approval' ? 'Waiting for Approval' : row.status.replaceAll('_', ' '), date: row.study_date })))
     })
     return () => { active = false }
   }, [])
@@ -323,9 +331,10 @@ function ReportsPersisted() {
     const haystack = `${row.id} ${row.type} ${row.style} ${row.line}`.toLowerCase()
     return haystack.includes(query.toLowerCase()) && (typeFilter === 'all' || row.type.toLowerCase().replaceAll(' ', '_') === typeFilter)
   })
+  const openStudy = row => navigate(`${studyWorkspacePath(row)}${row.studyId ? `?study=${row.studyId}` : ''}`)
   const exportRegister = () => downloadCsv('garment-ie-study-register.csv', [['Study ID', 'Tipe Studi', 'Style', 'Line', 'Owner', 'Status', 'Tanggal'], ...filteredRows.map(row => [row.id, row.type, row.style, row.line, row.owner, row.status, row.date])])
 
-  return <><PageHeader eyebrow="DOKUMEN" title="Laporan & Riwayat" description="Akses daftar studi dan export data untuk kebutuhan review." action="Export CSV" onAction={exportRegister} /><div className="toolbar"><input className="input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari Study ID atau style..." /><select className="input" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Semua jenis studi</option><option value="time_study">Time Study</option><option value="production_study">Production Study</option><option value="method_study">Method Study</option></select></div>{loadError && <div className="form-notice error-notice">{loadError}</div>}<section className="panel"><div className="table-result-count">Menampilkan <b>{filteredRows.length}</b> laporan studi</div><StudyTable rows={filteredRows} /></section></>
+  return <><PageHeader eyebrow="DOKUMEN" title="Laporan & Riwayat" description="Akses daftar studi dan export data untuk kebutuhan review." action="Export CSV" onAction={exportRegister} /><div className="toolbar"><input className="input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Cari Study ID atau style..." /><select className="input" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="all">Semua jenis studi</option><option value="time_study">Time Study</option><option value="production_study">Production Study</option><option value="method_study">Method Study</option></select></div>{loadError && <div className="form-notice error-notice">{loadError}</div>}<section className="panel"><div className="table-result-count">Menampilkan <b>{filteredRows.length}</b> laporan studi</div><StudyTable rows={filteredRows} onOpen={openStudy} /></section></>
 }
 
 function Reports() { return <><PageHeader eyebrow="DOKUMEN" title="Laporan & Riwayat" description="Akses laporan yang telah dibuat dan histori perubahan studi." /><div className="toolbar"><input className="input" placeholder="Cari Study ID atau style..." /><select className="input"><option>Semua jenis laporan</option><option>Time Study</option><option>Production Study</option></select><button className="button secondary">Export CSV</button></div><section className="panel"><StudyTable rows={studies.filter(s => s.status === 'Approved' || s.status === 'Waiting for Approval')} /></section></> }
@@ -381,6 +390,14 @@ function TimeStudyPersisted() {
     let active = true
     const loadStudyData = async () => {
       setLoadingData(true)
+      const studyResult = await getStudy(studyId)
+      if (!active) return
+      if (studyResult.error) {
+        setDbError(studyResult.error.message)
+        setLoadingData(false)
+        return
+      }
+      if (studyResult.data?.status === 'draft') await updateStudyStatus(studyId, 'in_progress')
       const processResult = await ensureStudyProcess(studyId, 'Pasang Kerah Polo')
       if (!active) return
       if (processResult.error) {
@@ -429,8 +446,19 @@ function TimeStudyPersisted() {
 
   const average = laps.length ? laps.reduce((total, row) => total + Number(row[1].replace(',', '.').replace(' dtk', '')), 0) / laps.length : 0
   const basicTime = elapsed * rating / 100
+  const finishStudy = async () => {
+    if (!studyId) {
+      navigate('/analysis')
+      return
+    }
+    setSaving(true)
+    const result = await updateStudyStatus(studyId, 'analysis')
+    setSaving(false)
+    if (result.error) setDbError(result.error.message)
+    else navigate(`/analysis?study=${studyId}`)
+  }
   return <>
-    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {studyId ? 'Studi tersambung' : 'Mode demo'}</div><div className="workspace-title-row"><div><div className="eyebrow">TIME STUDY · PENGUKURAN LANGSUNG</div><h1>Pasang Kerah Polo</h1><p>Pengukuran cycle time per elemen kerja.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success" onClick={() => studyId && navigate(`/analysis?study=${studyId}`)}>✓ Selesai Studi</button></div></div>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {studyId ? 'Studi tersambung' : 'Mode demo'}</div><div className="workspace-title-row"><div><div className="eyebrow">TIME STUDY · PENGUKURAN LANGSUNG</div><h1>Pasang Kerah Polo</h1><p>Pengukuran cycle time per elemen kerja.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success" disabled={saving} onClick={finishStudy}>✓ Selesai Studi</button></div></div>
     <div className="context-strip enhanced-context">{[['Style', 'Polo Pique Pria'], ['Line', 'Line Sewing A3'], ['Proses Aktif', 'Pasang Kerah Polo'], ['Operator', 'Rudi Hartono (OP-115)'], ['Allowance', '15%'], ['Status Data', studyId ? 'Tersimpan online' : 'Belum terhubung']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     {dbError && <div className="form-notice error-notice">{dbError}</div>}
     <div className="time-workspace-grid"><section className="panel live-clock-card"><div className="clock-top"><span className="eyebrow">STOPWATCH PENGUKURAN LANGSUNG</span><span className="recording-indicator"><i /> {saving ? 'Menyimpan' : running ? 'Merekam' : loadingData ? 'Memuat studi' : 'Siap mengukur'}</span></div><div className="timer live-timer">{formatTimer(elapsed)}</div><div className="timer-subtitle">Waktu siklus berjalan</div><div className="clock-stats"><div><span>Cycle Time saat ini</span><strong>{elapsed.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Rata-rata</span><strong>{average.toFixed(2).replace('.', ',')} dtk</strong></div><div><span>Observasi</span><strong>{String(laps.length).padStart(2, '0')}</strong></div></div><div className="clock-controls"><button className="button primary record-button" disabled={saving || loadingData} onClick={record}>● Catat Siklus</button><button className="button secondary large" disabled={saving} onClick={() => setRunning(value => !value)}>{running ? 'Ⅱ Jeda' : '▶ Mulai'}</button><button className="button secondary large" onClick={() => { setElapsed(0); setRunning(false) }}>↻ Reset</button></div><div className="keyboard-hint">Tekan <kbd>Space</kbd> untuk mulai/jeda · <kbd>Enter</kbd> untuk mencatat siklus</div></section><section className="panel rating-card"><div className="panel-header"><div><div className="eyebrow">RATING OPERATOR</div><h2>Input Rating</h2><p>Standar normal = 100%.</p></div><span className="help-badge">?</span></div><div className="rating-buttons large-rating">{[95, 100, 105].map(value => <button key={value} className={rating === value ? 'selected' : ''} onClick={() => setRating(value)}>{value}%</button>)}</div><label>Nilai kustom (%)<input className="input" type="number" min="0" value={rating} onChange={event => setRating(Number(event.target.value) || 0)} /></label><div className="basic-time-result"><span>Estimasi Basic Time</span><strong>{basicTime.toFixed(2).replace('.', ',')} dtk</strong><small>Cycle time × rating</small></div><div className="rating-note">Rating digunakan untuk menyesuaikan kecepatan operator terhadap standar normal.</div></section></div>
@@ -466,6 +494,7 @@ function formatSessionDuration(seconds) {
 
 function ProductionStudyPersisted() {
   const location = useLocation()
+  const navigate = useNavigate()
   const studyId = useMemo(() => new URLSearchParams(location.search).get('study'), [location.search])
   const [study, setStudy] = useState(null)
   const [outputEvents, setOutputEvents] = useState([])
@@ -487,7 +516,8 @@ function ProductionStudyPersisted() {
     const firstError = studyResult.error || outputResult.error || downtimeResult.error
     if (firstError) setDbError(firstError.message)
     else {
-      setStudy(studyResult.data)
+      if (studyResult.data?.status === 'draft') await updateStudyStatus(studyId, 'in_progress')
+      setStudy({ ...studyResult.data, status: studyResult.data?.status === 'draft' ? 'in_progress' : studyResult.data?.status })
       setOutputEvents(outputResult.data)
       setDowntimeEvents(downtimeResult.data)
       setDbError('')
@@ -537,13 +567,22 @@ function ProductionStudyPersisted() {
     setSaving(false)
   }
 
+  const finishSession = async () => {
+    if (!studyId) return
+    setSaving(true)
+    const result = await updateStudyStatus(studyId, 'analysis')
+    setSaving(false)
+    if (result.error) setDbError(result.error.message)
+    else navigate('/reports')
+  }
+
   const timeline = [
     ...outputEvents.map(event => ({ date: event.recorded_at, icon: '+', tone: 'output-event', title: `Output +${event.quantity} pcs dicatat`, detail: `Jumlah output menjadi ${output} pcs` })),
     ...downtimeEvents.map(event => ({ date: event.ended_at || event.started_at, icon: 'Ⅱ', tone: 'downtime-event', title: event.ended_at ? `Downtime selesai · ${event.reason}` : `Downtime dimulai · ${event.reason}`, detail: event.ended_at ? `Durasi downtime ${Math.round(Number(event.duration_seconds || 0) / 60)} menit` : 'Downtime sedang berjalan' })),
   ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5)
 
   return <>
-    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {study?.study_code || (studyId ? 'Studi tersambung' : 'Mode demo')}</div><div className="workspace-title-row"><div><div className="eyebrow">PRODUCTION STUDY · LIVE MONITORING</div><h1>{study?.line_name || 'Line A1'} · {study?.style_name || 'Kemeja Oxford L/S'}</h1><p>Pemantauan output dan downtime line secara langsung.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success">✓ Selesai Sesi</button></div></div>
+    <div className="workspace-header"><div><div className="breadcrumb">Proyek Studi <span>›</span> {study?.study_code || (studyId ? 'Studi tersambung' : 'Mode demo')}</div><div className="workspace-title-row"><div><div className="eyebrow">PRODUCTION STUDY · LIVE MONITORING</div><h1>{study?.line_name || 'Line A1'} · {study?.style_name || 'Kemeja Oxford L/S'}</h1><p>Pemantauan output dan downtime line secara langsung.</p></div><Status label={studyId ? 'Terhubung ke Supabase' : 'Mode demo'} /></div></div><div className="workspace-actions"><button className="button secondary">⋮</button><button className="button success" disabled={saving} onClick={finishSession}>✓ Selesai Sesi</button></div></div>
     <div className="context-strip enhanced-context production-context">{[['Style', study?.style_name || 'Kemeja Oxford L/S'], ['Line', study?.line_name || 'Line A1'], ['Section', study?.department || 'Sewing'], ['Target', `${target} pcs`], ['Shift', study?.shift_name || '07:00 – 15:00'], ['Data', studyId ? 'Realtime' : 'Demo']].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     {dbError && <div className="form-notice error-notice">{dbError}</div>}
     <div className="production-workspace-grid"><section className="panel production-live-card"><div className="clock-top"><span className="eyebrow">TIMER SESI PRODUKSI</span><span className="recording-indicator"><i /> Sesi berjalan</span></div><div className="timer live-timer">{formatSessionDuration(sessionSeconds)}</div><div className="production-kpis"><div><span>Output aktual</span><strong>{output} <small>/ {target} pcs</small></strong></div><div><span>Output per jam</span><strong>{outputPerHour} <small>pcs/jam</small></strong></div><div><span>Downtime</span><strong className="orange-number">{Math.round(downtimeMinutes)} <small>menit</small></strong></div></div><div className="production-command-grid"><button className="command-button output-command" disabled={saving} onClick={addOutput}><span>▣</span><strong>+10 pcs</strong><small>Tambah output</small></button><button className={`command-button downtime-command ${downtimeActive ? 'active' : ''}`} disabled={saving} onClick={toggleDowntime}><span>Ⅱ</span><strong>{downtimeActive ? 'Akhiri' : 'Mulai'} downtime</strong><small>{downtimeActive ? 'Downtime sedang berjalan' : 'Catat waktu berhenti'}</small></button><button className="command-button secondary-command"><span>↶</span><strong>Undo terakhir</strong><small>Segera tersedia</small></button></div><label className="downtime-select">Alasan Downtime<select className="input" value={reason} onChange={event => setReason(event.target.value)}><option>Putus Benang / Ganti Bobbin</option><option>Jarum Patah</option><option>Tunggu Bahan dari Cutting</option><option>Perbaikan Mesin (Mekanik)</option><option>Ketidakseimbangan Line (Bottleneck)</option></select></label></section><aside className="panel production-status-card"><div className="panel-header"><div><div className="eyebrow">PERFORMA HARI INI</div><h2>Target vs Aktual</h2></div><span className="status success">{progress.toFixed(1)}%</span></div><div className="target-number"><strong>{output}</strong><span>/ {target} pcs</span></div><div className="progress-track big-progress"><i style={{width: `${progress}%`}} /></div><div className="target-labels"><span>0 pcs</span><b>Target {target} pcs</b><span>100%</span></div><div className="status-divider-wide" /><div className="small-stat-row"><span>Gap ke target</span><b>{Math.max(target - output, 0)} pcs</b></div><div className="small-stat-row"><span>Event output</span><b>{outputEvents.length}</b></div><div className="small-stat-row"><span>Downtime event</span><b>{downtimeEvents.length}</b></div></aside></div>
