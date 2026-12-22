@@ -118,6 +118,76 @@ export async function updateStudyStatus(studyId, status) {
   return { data, error: wrap(error), configured: true }
 }
 
+export async function submitStudyForApproval(studyId, note = '') {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { session, error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data: pending, error: pendingError } = await supabase
+    .from('study_approvals')
+    .select('id, study_id, reviewer_id, status, note, created_at')
+    .eq('study_id', studyId)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (pendingError) return { data: null, error: wrap(pendingError), configured: true }
+  if (pending) {
+    await updateStudyStatus(studyId, 'waiting_approval')
+    return { data: pending, error: null, configured: true }
+  }
+
+  const { data, error } = await supabase
+    .from('study_approvals')
+    .insert({ study_id: studyId, reviewer_id: session.user.id, status: 'pending', note })
+    .select('id, study_id, reviewer_id, status, note, created_at')
+    .single()
+
+  if (error) return { data: null, error: wrap(error), configured: true }
+  const statusResult = await updateStudyStatus(studyId, 'waiting_approval')
+  if (statusResult.error) return { data: null, error: statusResult.error, configured: true }
+  return { data, error: null, configured: true }
+}
+
+export async function getStudyApproval(studyId) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const studyResult = await getStudy(studyId)
+  if (studyResult.error) return { data: null, error: studyResult.error, configured: true }
+
+  const { data: approval, error } = await supabase
+    .from('study_approvals')
+    .select('id, study_id, reviewer_id, status, note, reviewed_at, created_at')
+    .eq('study_id', studyId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  return { data: { study: studyResult.data, approval }, error: wrap(error), configured: true }
+}
+
+export async function reviewStudyApproval({ approvalId, studyId, decision, note }) {
+  if (!supabase) return { data: null, error: null, configured: false }
+
+  const { error: sessionError } = await requireSession()
+  if (sessionError) return { data: null, error: sessionError, configured: true }
+
+  const { data, error } = await supabase
+    .from('study_approvals')
+    .update({ status: decision, note, reviewed_at: new Date().toISOString() })
+    .eq('id', approvalId)
+    .select('id, study_id, status, note, reviewed_at')
+    .single()
+
+  if (error) return { data: null, error: wrap(error), configured: true }
+  const nextStudyStatus = decision === 'approved' ? 'approved' : 'analysis'
+  const statusResult = await updateStudyStatus(studyId, nextStudyStatus)
+  if (statusResult.error) return { data: null, error: statusResult.error, configured: true }
+  return { data, error: null, configured: true }
+}
+
 export async function getTimeStudyAnalysis(studyId) {
   if (!supabase) return { data: null, error: null, configured: false }
 
