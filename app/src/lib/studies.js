@@ -141,8 +141,8 @@ export async function submitStudyForApproval(studyId, note = '') {
 
   const { data, error } = await supabase
     .from('study_approvals')
-    .insert({ study_id: studyId, reviewer_id: session.user.id, status: 'pending', note })
-    .select('id, study_id, reviewer_id, status, note, created_at')
+    .insert({ study_id: studyId, requested_by: session.user.id, status: 'pending', note })
+    .select('id, study_id, reviewer_id, requested_by, status, note, created_at')
     .single()
 
   if (error) return { data: null, error: wrap(error), configured: true }
@@ -159,7 +159,7 @@ export async function getStudyApproval(studyId) {
 
   const { data: approval, error } = await supabase
     .from('study_approvals')
-    .select('id, study_id, reviewer_id, status, note, reviewed_at, created_at')
+    .select('id, study_id, reviewer_id, requested_by, status, note, reviewed_at, created_at')
     .eq('study_id', studyId)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -171,12 +171,12 @@ export async function getStudyApproval(studyId) {
 export async function reviewStudyApproval({ approvalId, studyId, decision, note }) {
   if (!supabase) return { data: null, error: null, configured: false }
 
-  const { error: sessionError } = await requireSession()
+  const { session, error: sessionError } = await requireSession()
   if (sessionError) return { data: null, error: sessionError, configured: true }
 
   const { data, error } = await supabase
     .from('study_approvals')
-    .update({ status: decision, note, reviewed_at: new Date().toISOString() })
+    .update({ reviewer_id: session.user.id, status: decision, note, reviewed_at: new Date().toISOString() })
     .eq('id', approvalId)
     .select('id, study_id, status, note, reviewed_at')
     .single()
